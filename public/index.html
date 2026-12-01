@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08090d">
+  <title>Among Us — Лобби экипажа</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:,">
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <header class="topbar"><div class="bar-inner">
+    <div class="brand" aria-label="Among Us"><canvas id="brand-crew" width="20" height="22" aria-hidden="true"></canvas><span class="display-word" data-pixel="AMONG US">AMONG US</span></div>
+    <div class="header-tools"><span class="connection" role="status" id="connection"><i></i><span>Подключение…</span></span>
+    <button class="help" id="help" type="button"><b aria-hidden="true">?</b><span>Как играть</span></button></div>
+  </div></header>
+  <main class="shell">
+    <div class="intro">
+      <div><h1 id="lobby-heading" class="display-word" data-pixel="ЛОББИ ЭКИПАЖА">Лобби экипажа</h1><h1 id="ship-heading" class="display-word" data-pixel="КАРТА КОРАБЛЯ" hidden>Карта корабля</h1><p id="phase-note">Соберите экипаж перед вылетом.</p></div>
+      <div class="parade" aria-hidden="true"><canvas width="95" height="32" id="parade"></canvas></div>
+    </div>
+    <div class="dashboard">
+      <section class="panel monitor" aria-labelledby="room-title">
+        <div class="monitor-head"><h2 id="room-title"><i class="camera-icon" aria-hidden="true"></i><span id="map-name">Стыковочный отсек</span></h2><span class="camera-id" id="camera">CAM_01</span></div>
+        <div class="viewport">
+          <canvas id="room" width="464" height="260" tabindex="0" aria-label="Общая карта. Перемещение клавишами WASD или стрелками."></canvas>
+          <i class="reticle tl"></i><i class="reticle tr"></i><i class="reticle bl"></i><i class="reticle br"></i>
+        </div>
+        <div class="controls"><div class="keyset" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>Движение</span><span class="control-divider"></span><span class="arrow-hint">или стрелки</span>
+          <div class="touch-keys" aria-label="Управление движением"><button data-dir="left" aria-label="Влево">◀</button><button data-dir="up" aria-label="Вверх">▲</button><button data-dir="down" aria-label="Вниз">▼</button><button data-dir="right" aria-label="Вправо">▶</button></div>
+        </div>
+      </section>
+      <aside class="panel terminal">
+        <section class="login"><h2><i class="terminal-icon" aria-hidden="true">›_</i><span id="login-title">Вход в лобби</span></h2>
+          <form id="join-form"><label for="nick">Позывной</label><input id="nick" name="nick" placeholder="Ваш ник" autocomplete="off" maxlength="16" required>
+            <button class="primary" id="join" type="submit" disabled><span class="enter-icon" aria-hidden="true">↵</span>Войти в лобби</button>
+          </form>
+          <div id="joined" hidden><p>Ваш позывной <strong id="my-nick"></strong></p>
+            <button id="start" class="primary" type="button" disabled>Начать матч</button>
+            <button id="reveal" class="primary" type="button" hidden>Посмотреть свою роль</button>
+            <button id="leave" class="secondary" type="button">Покинуть лобби</button>
+          </div>
+          <p class="error" id="error" role="alert" hidden></p>
+        </section>
+        <section class="roster"><div class="roster-title"><h2>Экипаж</h2><output id="count" aria-label="Игроков в лобби">0 / 4</output></div><ol id="seats" aria-live="polite"></ol></section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="guide" aria-labelledby="guide-title"><div class="dialog-head"><h2 id="guide-title">Как играть</h2><button type="button" class="close" aria-label="Закрыть">×</button></div>
+    <ol><li>Введите позывной. Вы и ваши товарищи появитесь на общей карте.</li><li>Когда соберутся четверо, нажмите «Начать матч». Личная карточка покажет вашу тайную роль.</li><li>Перемещайтесь с помощью WASD, стрелок или экранных кнопок. Если кто-то выйдет во время матча, экипаж вернётся в лобби.</li></ol>
+    <button type="button" class="primary close">Понятно</button>
+  </dialog>
+  <dialog id="role-card" aria-labelledby="role-title"><p class="role-label">Ваша тайная роль</p>
+    <canvas id="role-avatar" width="20" height="22" aria-hidden="true"></canvas>
+    <h2 id="role-title"></h2><p id="role-detail"></p>
+    <button type="button" id="hide-role" class="primary">Вернуться на карту</button>
+  </dialog>
+</body>
+</html>

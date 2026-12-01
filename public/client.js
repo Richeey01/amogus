@@ -1,0 +1,159 @@
+import { crew, pixelWords, starNoise } from './art.js';
+import { startRoom } from './room.js';
+
+const $ = id => document.getElementById(id);
+const guide = $('guide');
+const roleCard = $('role-card');
+const room = startRoom($('room'), () => guide.open || roleCard.open, sendMovement);
+pixelWords();
+crew($('brand-crew').getContext('2d'),0,1);
+const parade = $('parade').getContext('2d');
+for (const [seat,x,y] of [[3,72,8],[2,49,4],[1,26,9],[0,3,5]]) crew(parade,x,y,seat,{flip:seat===3});
+function paintStars() {
+  const canvas = $('stars');
+  canvas.width = Math.ceil(window.innerWidth / 1.45);
+  canvas.height = Math.ceil(window.innerHeight / 1.45);
+  starNoise(canvas.getContext('2d'), canvas.width, canvas.height, 108, canvas.width * canvas.height / 1200);
+}
+window.addEventListener('resize', paintStars);
+paintStars();
+
+let session = null;
+let mySeat = null;
+let seats = [null,null,null,null];
+let busy = false;
+let phase = 'lobby', round = 0, myRole = null, sequence = 0;
+let roundEnded = false;
+function clearRole() {
+  myRole = null;
+  if (roleCard.open) roleCard.close();
+  $('role-title').textContent = '';
+  $('role-detail').textContent = '';
+}
+function sendMovement(dx,dy) {
+  if (!session || mySeat === null) return;
+  fetch('/move',{
+    method:'POST', headers:{'Content-Type':'application/json','X-Lobby-Session':session},
+    body:JSON.stringify({round,dx,dy,sequence:++sequence})
+  }).catch(() => {}); // The input lease expires on the server if a stop packet is lost.
+}
+function showError(message = '') {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+}
+function render() {
+  const joined = mySeat !== null;
+  const count = seats.filter(nick => nick !== null).length;
+  const playing = phase === 'match';
+  $('lobby-heading').hidden = playing;
+  $('ship-heading').hidden = !playing;
+  $('map-name').textContent = playing ? 'Общая карта экипажа' : 'Стыковочный отсек';
+  $('camera').textContent = playing ? 'CAM_02' : 'CAM_01';
+  $('phase-note').textContent = playing ? 'Столовая, электрика и админка соединены коридорами.'
+    : roundEnded ? 'Игрок вышел. Соберите четверых, чтобы начать новый матч.' : 'Соберите экипаж перед вылетом.';
+  $('start').hidden = playing;
+  $('start').disabled = busy || !session || count !== 4;
+  $('start').textContent = count === 4 ? 'Начать матч' : 'Ждём экипаж · ' + count + ' / 4';
+  $('reveal').hidden = !playing;
+  $('reveal').disabled = !myRole;
+  $('count').textContent = count + ' / 4';
+  $('join-form').hidden = joined;
+  $('joined').hidden = !joined;
+  $('login-title').textContent = joined ? 'Вы в экипаже' : 'Вход в лобби';
+  $('join').disabled = !session || busy || count === 4;
+  $('join').lastChild.textContent = count === 4 ? 'Лобби заполнено' : 'Войти в лобби';
+  $('leave').disabled = busy;
+  $('my-nick').textContent = seats[mySeat] ?? '';
+  const list = [];
+  for (const [index,nick] of seats.entries()) {
+    const row = document.createElement('li');
+    row.className = 'seat' + (nick ? ' filled' : '') + (index === mySeat ? ' own' : '');
+    const avatar = document.createElement('canvas');
+    avatar.width = 20; avatar.height = 22; avatar.setAttribute('aria-hidden','true');
+    crew(avatar.getContext('2d'),0,1,index,{vacant: !nick});
+    const label = document.createElement('span');
+    label.textContent = nick || 'Свободное место';
+    const number = document.createElement('small');
+    number.textContent = index === mySeat ? 'Вы' : '0' + (index + 1);
+    row.append(avatar,label,number); list.push(row);
+  }
+  $('seats').replaceChildren(...list);
+}
+function connection(online, text) {
+  $('connection').classList.toggle('online',online);
+  $('connection').querySelector('span').textContent = text;
+}
+const events = new EventSource('/events');
+events.addEventListener('session',event => {
+  session = JSON.parse(event.data);
+  mySeat = null; busy = false; room.setSeat(null);
+  connection(true,'Сервер онлайн'); render();
+});
+events.addEventListener('roster',event => { seats = JSON.parse(event.data); render(); });
+events.addEventListener('world',event => {
+  const state = JSON.parse(event.data);
+  const changed = round !== state.round || phase !== state.phase;
+  if (changed) {
+    roundEnded = phase === 'match' && state.phase === 'lobby';
+    phase = state.phase; round = state.round;
+    clearRole();
+  }
+  room.setWorld(state);
+  if (changed) render();
+});
+events.addEventListener('role',event => {
+  const data = JSON.parse(event.data);
+  if (phase === 'match' && data.round === round) { myRole = data.role; render(); }
+});
+events.onerror = () => {
+  if (mySeat !== null) showError('Связь потеряна. После подключения войдите в лобби снова.');
+  session = null; mySeat = null; busy = false; seats = [null,null,null,null];
+  phase = 'lobby'; round = 0; roundEnded = false; clearRole(); room.setSeat(null);
+  room.setWorld({phase,round,players:[]});
+  connection(false,'Нет связи'); render();
+};
+async function action(path, body) {
+  const token = session;
+  if (busy || !token) return;
+  busy = true; showError(); render();
+  try {
+    const response = await fetch(path, { method:'POST', headers:{'Content-Type':'application/json', 'X-Lobby-Session':token}, body:JSON.stringify(body) });
+    const result = await response.json();
+    if (session !== token) return;
+    if (!response.ok) { showError(result.error); return; }
+    if (path === '/join') mySeat = result.seat;
+    if (path === '/leave') { mySeat = null; clearRole(); }
+    room.setSeat(mySeat);
+    if (mySeat !== null) $('room').focus({preventScroll:true});
+  } catch {
+    if (session === token) showError('Сервер не ответил. Проверьте соединение и повторите попытку.');
+  } finally {
+    if (session === token) { busy = false; render(); }
+  }
+}
+$('join-form').addEventListener('submit',event => { event.preventDefault(); action('/join',{nick:$('nick').value}); });
+$('leave').addEventListener('click',() => action('/leave',{}));
+$('start').addEventListener('click',() => action('/start',{round}));
+$('reveal').addEventListener('click',() => {
+  if (!myRole || mySeat === null) return;
+  const impostor = myRole === 'impostor';
+  roleCard.classList.toggle('impostor',impostor);
+  $('role-title').textContent = impostor ? 'Предатель' : 'Член экипажа';
+  $('role-detail').textContent = impostor ? 'Вы единственный предатель на борту. Сохраните роль в тайне.' : 'В экипаже трое союзников, включая вас. Наблюдайте за перемещениями остальных.';
+  const ctx = $('role-avatar').getContext('2d');
+  ctx.clearRect(0,0,20,22); crew(ctx,0,1,mySeat);
+  roleCard.showModal();
+});
+$('hide-role').addEventListener('click',() => roleCard.close());
+roleCard.addEventListener('close',() => $('room').focus({preventScroll:true}));
+$('nick').addEventListener('input',() => showError());
+$('help').addEventListener('click',() => guide.showModal());
+for (const button of guide.querySelectorAll('.close')) button.addEventListener('click',() => guide.close());
+guide.addEventListener('click',event => {
+  if (event.target !== guide) return;
+  const { left, right, top, bottom } = guide.getBoundingClientRect();
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) guide.close();
+});
+window.addEventListener('pagehide',() => events.close());
+window.addEventListener('pageshow',event => { if(event.persisted) location.reload(); });
+render();
