@@ -4,7 +4,7 @@ import { startRoom } from './room.js';
 const $ = id => document.getElementById(id);
 const guide = $('guide');
 const roleCard = $('role-card');
-const room = startRoom($('room'), () => guide.open || roleCard.open, sendMovement);
+const room = startRoom($('room'), () => guide.open || roleCard.open, sendMovement, sendAction);
 pixelWords();
 crew($('brand-crew').getContext('2d'),0,1);
 const parade = $('parade').getContext('2d');
@@ -22,10 +22,11 @@ let session = null;
 let mySeat = null;
 let seats = [null,null,null,null];
 let busy = false;
-let phase = 'lobby', round = 0, myRole = null, sequence = 0;
+let phase = 'lobby', round = 0, myTeam = null, sequence = 0;
+let scores = {RED:0,BLU:0}, stateWinner = null;
 let roundEnded = false;
 function clearRole() {
-  myRole = null;
+  myTeam = null;
   if (roleCard.open) roleCard.close();
   $('role-title').textContent = '';
   $('role-detail').textContent = '';
@@ -37,6 +38,7 @@ function sendMovement(dx,dy) {
     body:JSON.stringify({round,dx,dy,sequence:++sequence})
   }).catch(() => {}); // The input lease expires on the server if a stop packet is lost.
 }
+function sendAction(path) { if (session && mySeat !== null) action(path,{round}); }
 function showError(message = '') {
   $('error').textContent = message;
   $('error').hidden = !message;
@@ -44,18 +46,24 @@ function showError(message = '') {
 function render() {
   const joined = mySeat !== null;
   const count = seats.filter(nick => nick !== null).length;
-  const playing = phase === 'match';
+  const playing = phase === 'match' || phase === 'ended';
   $('lobby-heading').hidden = playing;
   $('ship-heading').hidden = !playing;
-  $('map-name').textContent = playing ? 'Общая карта экипажа' : 'Стыковочный отсек';
-  $('camera').textContent = playing ? 'CAM_02' : 'CAM_01';
-  $('phase-note').textContent = playing ? 'Столовая, электрика и админка соединены коридорами.'
+  $('map-name').textContent = playing ? '2FORT · CAPTURE THE INTELLIGENCE' : 'Стыковочный отсек';
+  $('camera').textContent = playing ? '2FORT_CTF' : 'CAM_01';
+  $('ship-heading').textContent = playing ? '2FORT · RED VS BLU' : 'КАРТА КОРАБЛЯ';
+  $('phase-note').textContent = phase === 'ended' ? stateWinner + ' побеждает! Разведданные доставлены трижды.' : playing ? 'Похитите вражескую разведданную, верните её на свою базу. Свой флаг должен быть дома.'
     : roundEnded ? 'Игрок вышел. Соберите четверых, чтобы начать новый матч.' : 'Соберите экипаж перед вылетом.';
-  $('start').hidden = playing;
+  $('scoreboard').hidden = !playing;
+  $('scoreboard').innerHTML = '<b class="red-score">RED ' + scores.RED + '</b><span>:</span><b class="blu-score">' + scores.BLU + ' BLU</b>';
+  $('start').hidden = phase !== 'lobby';
+  $('restart').hidden = phase !== 'ended';
+  $('restart').disabled = busy || count !== 4;
   $('start').disabled = busy || !session || count !== 4;
   $('start').textContent = count === 4 ? 'Начать матч' : 'Ждём экипаж · ' + count + ' / 4';
   $('reveal').hidden = !playing;
-  $('reveal').disabled = !myRole;
+  $('reveal').disabled = !myTeam;
+  $('reveal').textContent = myTeam ? 'Команда ' + myTeam : 'Моя команда';
   $('count').textContent = count + ' / 4';
   $('join-form').hidden = joined;
   $('joined').hidden = !joined;
@@ -74,7 +82,7 @@ function render() {
     const label = document.createElement('span');
     label.textContent = nick || 'Свободное место';
     const number = document.createElement('small');
-    number.textContent = index === mySeat ? 'Вы' : '0' + (index + 1);
+    number.textContent = playing ? (index < 2 ? 'RED' : 'BLU') : index === mySeat ? 'Вы' : '0' + (index + 1);
     row.append(avatar,label,number); list.push(row);
   }
   $('seats').replaceChildren(...list);
@@ -92,18 +100,20 @@ events.addEventListener('session',event => {
 events.addEventListener('roster',event => { seats = JSON.parse(event.data); render(); });
 events.addEventListener('world',event => {
   const state = JSON.parse(event.data);
+  const oldScore = scores.RED + ':' + scores.BLU, oldWinner = stateWinner;
+  scores = state.scores || {RED:0,BLU:0}; stateWinner = state.winner || null;
   const changed = round !== state.round || phase !== state.phase;
   if (changed) {
     roundEnded = phase === 'match' && state.phase === 'lobby';
     phase = state.phase; round = state.round;
-    clearRole();
+    if (phase === 'lobby') clearRole();
   }
   room.setWorld(state);
-  if (changed) render();
+  if (changed || oldScore !== scores.RED + ':' + scores.BLU || oldWinner !== stateWinner) render();
 });
-events.addEventListener('role',event => {
+events.addEventListener('team',event => {
   const data = JSON.parse(event.data);
-  if (phase === 'match' && data.round === round) { myRole = data.role; render(); }
+  if (phase === 'match' && data.round === round) { myTeam = data.team; render(); }
 });
 events.onerror = () => {
   if (mySeat !== null) showError('Связь потеряна. После подключения войдите в лобби снова.');
@@ -134,16 +144,18 @@ async function action(path, body) {
 $('join-form').addEventListener('submit',event => { event.preventDefault(); action('/join',{nick:$('nick').value}); });
 $('leave').addEventListener('click',() => action('/leave',{}));
 $('start').addEventListener('click',() => action('/start',{round}));
+$('restart').addEventListener('click',() => action('/restart',{round}));
 $('reveal').addEventListener('click',() => {
-  if (!myRole || mySeat === null) return;
-  const impostor = myRole === 'impostor';
-  roleCard.classList.toggle('impostor',impostor);
-  $('role-title').textContent = impostor ? 'Предатель' : 'Член экипажа';
-  $('role-detail').textContent = impostor ? 'Вы единственный предатель на борту. Сохраните роль в тайне.' : 'В экипаже трое союзников, включая вас. Наблюдайте за перемещениями остальных.';
+  if (!myTeam || mySeat === null) return;
+  roleCard.classList.remove('impostor');
+  $('role-title').textContent = myTeam === 'RED' ? 'RED TEAM' : 'BLU TEAM';
+  $('role-detail').textContent = myTeam === 'RED' ? 'Похитьте разведданную BLU и доставьте её в штаб RED. Свой флаг должен быть на базе.' : 'Похитьте разведданную RED и доставьте её в штаб BLU. Свой флаг должен быть на базе.';
   const ctx = $('role-avatar').getContext('2d');
-  ctx.clearRect(0,0,20,22); crew(ctx,0,1,mySeat);
+  ctx.clearRect(0,0,20,22); crew(ctx,0,1,mySeat,{team:myTeam});
   roleCard.showModal();
 });
+$('interact').addEventListener('click',() => sendAction('/interact'));
+$('attack').addEventListener('click',() => sendAction('/attack'));
 $('hide-role').addEventListener('click',() => roleCard.close());
 roleCard.addEventListener('close',() => $('room').focus({preventScroll:true}));
 $('nick').addEventListener('input',() => showError());

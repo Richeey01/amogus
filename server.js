@@ -2,8 +2,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomInt, randomUUID } from 'node:crypto';
-import { move, spawnPoint } from './public/map.js';
+import { randomUUID } from 'node:crypto';
+import { move, spawnPoint, teamBases } from './public/map.js';
 
 const publicDirectory = new URL('./public/', import.meta.url);
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
@@ -14,11 +14,17 @@ export function createLobbyServer() {
   const seats = Array(maxPlayers).fill(null);
   let round = 0;
   let phase = 'lobby';
+  let scores = { RED:0, BLU:0 };
+  let winner = null;
+  const resetFlags = () => Object.fromEntries(Object.entries(teamBases).map(([team,base]) =>
+    [team,{team,x:base.x,y:base.y,home:true,carrier:null}]));
+  let flags = resetFlags();
   const sendEvent = (stream, event, data) => stream.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
   const roster = () => seats.map(player => player ? player.nick : null);
   const world = () => ({
-    phase, round, players: seats.flatMap((player,seat) => player ? [{
+    phase, round, scores, winner, flags, players: seats.flatMap((player,seat) => player ? [{
       seat, nick:player.nick, x:Math.round(player.x*10)/10, y:Math.round(player.y*10)/10,
+      team:player.team, alive:player.alive, carryingFlag:player.carryingFlag,
       faceLeft:player.faceLeft, moving:player.moving
     }] : [])
   });
@@ -27,11 +33,12 @@ export function createLobbyServer() {
     for (const stream of clients.values()) sendEvent(stream,'world',snapshot);
   }
   function resetPlayer(player,seat) {
-    Object.assign(player,spawnPoint(phase,seat),{ role:null,dx:0,dy:0,faceLeft:false,moving:false,lastInput:0,sequence:-1 });
+    Object.assign(player,spawnPoint(phase,seat),{ dx:0,dy:0,faceLeft:false,moving:false,lastInput:0,sequence:-1,alive:true,respawnAt:0,carryingFlag:null,nextAttack:0 });
   }
   function changePhase(next) {
     phase = next;
     round++;
+    if(next==='lobby') { scores={RED:0,BLU:0}; winner=null; flags=resetFlags(); }
     seats.forEach((player,seat) => { if (player) resetPlayer(player,seat); });
   }
   let previousTick = performance.now();
@@ -42,11 +49,20 @@ export function createLobbyServer() {
     let changed = false;
     for (const player of seats) {
       if (!player) continue;
+      const seat = seats.indexOf(player);
+      if (!player.alive) {
+        if (now >= player.respawnAt) Object.assign(player,spawnPoint('match',seat),{alive:true,respawnAt:0,dx:0,dy:0,lastInput:0,moving:false});
+        changed = true;
+        continue;
+      }
+      if (phase === 'ended') continue;
       const {x,y,faceLeft,moving} = player;
       if (now - player.lastInput > 800) { player.dx=0; player.dy=0; }
       move(phase,player,player.dx,player.dy,seconds);
       player.moving = player.x !== x || player.y !== y;
       changed ||= player.moving || moving || faceLeft !== player.faceLeft;
+      const carried = Object.values(flags).find(flag => flag.carrier === seat);
+      if (carried) { carried.x = player.x; carried.y = player.y - 17; }
     }
     if (changed) sendWorld();
   },50);
@@ -79,7 +95,7 @@ export function createLobbyServer() {
       });
       return;
     }
-    if (request.method === 'POST' && ['/join','/leave','/start','/move'].includes(path)) {
+    if (request.method === 'POST' && ['/join','/leave','/start','/move','/interact','/attack','/restart'].includes(path)) {
       const reply = (status, data) => response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
       const token = request.headers['x-lobby-session'];
       if (!clients.has(token)) return reply(401, { error: 'Соединение прервано. Подождите подключения.' });
@@ -101,19 +117,65 @@ export function createLobbyServer() {
       }
       if (!clients.has(token)) return reply(401, { error: 'Подключитесь ещё раз.' });
       const ownSeat = seats.findIndex(player => player?.token === token);
-      if (path === '/start' || path === '/move') {
+      if (path === '/start' || path === '/move' || path === '/interact' || path === '/attack' || path === '/restart') {
         if (ownSeat < 0) return reply(403,{error:'Сначала войдите в лобби.'});
         if (data?.round !== round) return reply(409,{error:'Состояние матча изменилось.'});
         if (path === '/start') {
           if (phase !== 'lobby' || seats.includes(null)) return reply(409,{error:'Для старта нужны четыре игрока в лобби.'});
+          seats.forEach((player,seat) => { player.team = seat < 2 ? 'RED' : 'BLU'; });
+          scores = {RED:0,BLU:0}; winner = null; flags = resetFlags();
           changePhase('match');
           sendWorld();
-          const impostor = randomInt(maxPlayers);
           seats.forEach((player,seat) => {
-            player.role = seat === impostor ? 'impostor' : 'crew';
-            sendEvent(clients.get(player.token),'role',{round,role:player.role});
+            sendEvent(clients.get(player.token),'team',{round,team:player.team});
           });
           return reply(200,{});
+        }
+        if (path === '/restart') {
+          if (phase !== 'ended' || seats.includes(null)) return reply(409,{error:'Матч ещё не завершён.'});
+          changePhase('lobby'); sendWorld(); return reply(200,{});
+        }
+        if (path === '/interact') {
+          if (phase !== 'match' || winner) return reply(409,{error:'Матч не активен.'});
+          const player = seats[ownSeat];
+          if (!player.alive) return reply(409,{error:'Возрождение…'});
+          const team = player.team, ownFlag = flags[team];
+          const enemy = team === 'RED' ? 'BLU' : 'RED', enemyFlag = flags[enemy];
+          const near = (a,b) => Math.hypot(a.x-b.x,a.y-b.y) <= 25;
+          if (player.carryingFlag) {
+            if (near(player,teamBases[team]) && ownFlag.home) {
+              scores[team]++;
+              Object.assign(enemyFlag,{x:teamBases[enemy].x,y:teamBases[enemy].y,home:true,carrier:null});
+              player.carryingFlag = null;
+              if (scores[team] >= 3) { winner = team; phase = 'ended'; }
+              sendWorld(); return reply(200,{captured:true,winner});
+            }
+            return reply(409,{error:ownFlag.home?'Донесите флаг до своей базы.':'Верните свой флаг на базу, прежде чем захватывать.'});
+          }
+          if (!ownFlag.home && near(player,ownFlag)) {
+            Object.assign(ownFlag,{x:teamBases[team].x,y:teamBases[team].y,home:true,carrier:null});
+            sendWorld(); return reply(200,{returned:true});
+          }
+          if (enemyFlag.carrier === null && near(player,enemyFlag)) {
+            enemyFlag.carrier = ownSeat; enemyFlag.home = false; player.carryingFlag = enemy;
+            sendWorld(); return reply(200,{pickedUp:true});
+          }
+          return reply(409,{error:'Рядом нет вражеского флага или своего флага для возврата.'});
+        }
+        if (path === '/attack') {
+          if (phase !== 'match' || winner) return reply(409,{error:'Матч не активен.'});
+          const attacker = seats[ownSeat], now = performance.now();
+          if (!attacker.alive) return reply(409,{error:'Возрождение…'});
+          if (now < attacker.nextAttack) return reply(429,{error:'Подождите перед следующим ударом.'});
+          attacker.nextAttack = now + 700;
+          const target = seats.find(candidate => candidate && candidate.alive && candidate.team !== attacker.team && Math.hypot(candidate.x-attacker.x,candidate.y-attacker.y) <= 25);
+          if (!target) return reply(200,{hit:false});
+          if (target.carryingFlag) {
+            const dropped = flags[target.carryingFlag];
+            Object.assign(dropped,{x:target.x,y:target.y,home:false,carrier:null}); target.carryingFlag = null;
+          }
+          Object.assign(target,{alive:false,respawnAt:now+2500,dx:0,dy:0,moving:false});
+          sendWorld(); return reply(200,{hit:true});
         }
         const { dx, dy, sequence } = data;
         if (![-1,0,1].includes(dx) || ![-1,0,1].includes(dy) || !Number.isSafeInteger(sequence) || sequence < 0) {

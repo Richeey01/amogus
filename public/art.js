@@ -27,7 +27,8 @@ export const palettes = [
 ];
 export function crew(ctx, x, y, seat = 0, options = {}) {
   const vacant = options.vacant;
-  const [m,h,d] = palettes[seat] || palettes[0];
+  const [m,h,d] = options.team === 'BLU' ? ['#3979c5','#8dc2ff','#244d82']
+    : options.team === 'RED' ? ['#d93546','#ff6262','#831f3e'] : palettes[seat] || palettes[0];
   const colors = vacant ? { o:'#555866', m:'#30323d', h:'#383b47', d:'#2c2e38', v:'#474a58', w:'#545867', a:'#414551' } :
     { o:'#16151e', m, h, d, v:'#9ad5dc', w:'#e6faf2', a:'#548090' };
   ctx.save();

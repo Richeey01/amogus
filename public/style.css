@@ -22,6 +22,9 @@ button:disabled { opacity: .55; cursor: default; }
 .bar-inner { display: flex; align-items: center; justify-content: space-between; min-height: 74px; }
 .brand, .header-tools, .connection, .help, .intro, .monitor-head, .controls, .keyset, .roster-title, h2, .dialog-head { display: flex; align-items: center; }
 .brand { gap: 12px; }
+.brand strong { font: 900 17px var(--mono); letter-spacing: 1px; color: #eee5d1; }
+.team-mark { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 28px; border: 2px solid #d3c6ac; background: linear-gradient(90deg,#a83d38 0 49%,#3b70a3 51%); color: #fff2dc; font: 900 14px var(--mono); box-shadow: 0 2px 0 #171513; }
+.team-mark i { font-style: normal; color: #211f1c; font-size: 10px; margin: 0 1px; }
 .brand canvas, .display-word canvas, .parade canvas, .seat canvas { display: block; image-rendering: pixelated; }
 #brand-crew { width: 32px; height: auto; }
 .brand .display-word canvas { height: 21px; width: auto; }
@@ -46,6 +49,8 @@ h1 canvas { height: clamp(24px, 3.25vw, 46px); width: auto; max-width: 100%; fil
 h2 { gap: 10px; font-size: 20px; line-height: 1.25; letter-spacing: -.45px; font-weight: 680; }
 .monitor-head { height: 56px; padding: 0 21px; justify-content: space-between; border-bottom: 1px solid #323440; }
 .monitor-head h2 { font-size: 16px; }
+.scoreboard { display: flex; align-items: center; gap: 7px; font: 700 12px var(--mono); white-space: nowrap; }
+.red-score { color: #ff7774; }.blu-score { color: #75b9ff; }
 .camera-icon { position: relative; display: inline-block; width: 15px; height: 11px; border: 2px solid #c6c8d8; border-radius: 2px; margin-right: 4px; }
 .camera-icon::after { content: ""; position: absolute; left: 12px; top: 0; width: 5px; height: 7px; background: #c6c8d8; clip-path: polygon(100% 0,100% 100%,0 70%,0 30%); }
 .camera-id { font: 12px var(--mono); letter-spacing: 1px; color: #a0a1b2; }
@@ -56,6 +61,7 @@ h2 { gap: 10px; font-size: 20px; line-height: 1.25; letter-spacing: -.45px; font
 .tl { top: 13px; left: 13px; border-width: 1px 0 0 1px; }.tr { top: 13px; right: 13px; border-width: 1px 1px 0 0; }
 .bl { bottom: 13px; left: 13px; border-width: 0 0 1px 1px; }.br { bottom: 13px; right: 13px; border-width: 0 1px 1px 0; }
 .controls { gap: 12px; padding: 13px 20px; min-height: 55px; border-top: 1px solid #323440; font-size: 14px; color: #c1c2cd; }
+.action-key { border: 1px solid #555766; border-radius: 4px; background: #292b35; color: var(--paper); padding: 5px 8px; font-size: 12px; white-space: nowrap; }
 .keyset { gap: 4px; }
 kbd { display: grid; place-items: center; min-width: 23px; height: 23px; border: 1px solid #464752; border-bottom-width: 3px; border-radius: 4px; color: #dfdfeb; font: bold 12px var(--mono); background: #24252d; }
 .control-divider { height: 14px; border-left: 1px solid #42434e; }
@@ -103,5 +109,5 @@ dialog li { margin-bottom: 10px; }
 @media (min-width: 1600px) { .shell { padding-top: 75px; } }
 @media (max-width: 900px) { .dashboard { grid-template-columns: minmax(0,1fr) 270px; gap: 14px; } .login,.roster { padding: 17px; } .bar-inner,.shell { width: 94%; } }
 @media (max-width: 730px) { .bar-inner,.shell { width: 92%; } .dashboard { grid-template-columns: 1fr; } .bar-inner { min-height: 61px; } .shell { padding-top: 30px; } .intro { margin-bottom: 18px; } .intro p { margin-top: 10px; font-size: 14px; } .parade { display: none; } .terminal { display: grid; grid-template-columns: 1fr 1fr; } .login { border-bottom: none; border-right: 1px solid var(--edge); } .header-tools { gap: 12px; } .controls { padding: 9px 12px; } .monitor-head { height: 45px; padding: 0 13px; } }
-@media (pointer: coarse), (max-width: 730px) { .touch-keys { display: flex; } .arrow-hint,.control-divider { display: none; } }
+@media (pointer: coarse), (max-width: 730px) { .touch-keys { display: flex; } .arrow-hint,.control-divider { display: none; } .action-key { min-height: 36px; touch-action: manipulation; } }
 @media (max-width: 480px) { .terminal { display: block; } .login { border-right: none; border-bottom: 1px solid var(--edge); } .brand { gap: 6px; } #brand-crew { width: 25px; } .brand .display-word canvas { height: 14px; } .help { padding: 8px; } .help span { position: absolute; clip-path: inset(50%); } .connection { font-size: 12px; } h1 canvas { height: auto; width: min(100%, 370px); } .controls { gap: 6px; } .touch-keys button { min-width: 31px; } }

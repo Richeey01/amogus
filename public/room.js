@@ -1,5 +1,5 @@
 import { crew, starNoise } from './art.js';
-import { lobbyFloor as floor, cargo, rooms, passages, tables, shipEquipment, move } from './map.js';
+import { lobbyFloor as floor, cargo, rooms, passages, tables, shipEquipment, teamBases, move } from './map.js';
 
 function polygon(ctx, points, color, outline) {
   ctx.beginPath();
@@ -120,82 +120,84 @@ function backdrop() {
 
 function shipBackdrop() {
   const canvas = document.createElement('canvas');
-  canvas.width = 464; canvas.height = 260;
+  canvas.width = 720; canvas.height = 440;
   const c = canvas.getContext('2d');
-  rect(c,0,0,464,260,'#090a0e');
-  starNoise(c,464,260,920,160);
-  const areas = [...passages.map(floor => ({floor,color:'#636777'})), ...rooms];
-  // Draw every hull first, then the floors so passage openings stay visible.
-  for (const {floor} of areas) {
-    polygon(c,floor,'#343a49');
-    c.strokeStyle='#323746'; c.lineJoin='bevel'; c.lineWidth=16; c.stroke();
-    c.strokeStyle='#85909c'; c.lineWidth=9; c.stroke();
-    c.strokeStyle='#424956'; c.lineWidth=6; c.stroke();
+  rect(c,0,0,720,440,'#514b40');
+  // Packed dirt, concrete paths, and timber barricades replace the spaceship hull.
+  for(let y=5;y<440;y+=13) for(let x=(y%2?8:15);x<720;x+=31) {
+    rect(c,x,y,2,1,'#716958'); rect(c,x+12,y+4,3,1,'#3f3c35');
   }
-  for (const {floor,color} of areas) {
+  for(const [x,y,w,h] of [[8,18,185,8],[510,12,195,8],[8,414,240,9],[470,421,236,8],[7,54,8,115],[7,286,8,125],[705,38,8,111],[705,220,8,196]]) {
+    rect(c,x,y,w,h,'#302f2b'); rect(c,x+2,y+2,w-4,h-4,'#8c795e');
+    for(let dx=5;dx<w-5;dx+=18) rect(c,x+dx,y+2,3,h-4,'#aa9471');
+  }
+  const areas=rooms;
+  for(const {floor} of areas) {
+    polygon(c,floor,'#383630'); c.strokeStyle='#25231f'; c.lineWidth=10; c.stroke();
+    c.strokeStyle='#a09279'; c.lineWidth=4; c.stroke();
+  }
+  const tint={RED:'#9c5547',BLU:'#4c7691',NEUTRAL:'#738575'};
+  for(const {floor,color,name} of areas) {
     polygon(c,floor,color);
     c.save(); c.clip();
-    for (let x=0;x<464;x+=19) line(c,x,0,x,260,'#505662');
-    for (let y=0;y<260;y+=15) {
-      line(c,0,y,464,y,'#4b545f'); line(c,0,y+1,464,y+1,'#ffffff18');
-    }
+    for(let x=0;x<720;x+=24) line(c,x,0,x,440,'#25221e28');
+    for(let y=0;y<440;y+=18) line(c,0,y,720,y,'#d6c6a318');
     c.restore();
   }
-  for (const [x,y] of [[219,112],[180,189],[280,189]]) hatch(c,x,y,10);
-  for (const [x,y] of tables) {
-    const oval = (yy,rx,ry,color) => {
-      c.fillStyle=color; c.beginPath(); c.ellipse(x,yy,rx,ry,0,0,Math.PI*2); c.fill();
-    };
-    oval(y+3,17,7,'#353d50'); oval(y,17,8,'#344e66');
-    oval(y-2,16,7,'#83aec5'); oval(y-3,13,5,'#628fa8');
-    rect(c,x-5,y-5,5,3,'#d5d1aa'); rect(c,x+5,y-2,2,2,'#35495a');
+  // Distinctive room furniture, monitors, vents and doors make each branch legible.
+  for(const [x,y,w,h] of [[34,67,46,35],[29,202,47,34],[44,345,58,43],[38,85,15,49],[270,30,22,12],[419,31,22,12],[538,48,48,30],[630,175,34,22],[639,267,49,24],[628,365,40,30],[495,350,50,28],[296,278,35,26],[365,278,38,26],[177,194,18,21],[39,223,24,28],[179,348,45,36]]) {
+    rect(c,x-3,y-3,w+6,h+6,'#302c27'); rect(c,x,y,w,h,'#77664f');
+    rect(c,x+3,y+3,w-6,3,'#b39a70');
+    for(let dx=8;dx<w-5;dx+=12) rect(c,x+dx,y+7,2,h-14,'#514735');
   }
-  for (const x of [35,56,77]) {
-    rect(c,x,160,18,16,'#333b3a'); rect(c,x+1,161,16,12,'#566158');
-    for (let i=3;i<15;i+=4) {
-      rect(c,x+i,164,2,6,'#232e2c'); rect(c,x+i,164+i%3,2,2,'#d4bd73');
-    }
+  // Cafeteria tables and marked door frames create the central visual landmark.
+  for(const [x,y] of tables) {
+    c.fillStyle='#343c4b'; c.beginPath(); c.ellipse(x,y+4,18,11,0,0,Math.PI*2); c.fill();
+    c.fillStyle='#8b9caf'; c.beginPath(); c.ellipse(x,y,17,10,0,0,Math.PI*2); c.fill();
+    c.fillStyle='#bec9ca'; c.beginPath(); c.ellipse(x,y-2,13,7,0,0,Math.PI*2); c.fill();
+    rect(c,x-3,y-4,6,3,'#d5c681');
   }
-  for (const [offset,tint] of [[0,'#baa05d'],[3,'#a36f68'],[6,'#565e6b']]) {
-    line(c,39+offset,176,39+offset,199+offset,tint,2);
-    line(c,39+offset,199+offset,26,199+offset,tint,2);
+  for(const [x,y] of [[103,100],[219,83],[450,83],[388,187],[203,171],[127,291],[286,361],[472,274],[487,359],[610,206],[662,246],[665,335],[141,228],[232,290]]) {
+    rect(c,x-5,y-7,10,14,'#343c45'); rect(c,x-3,y-5,6,10,'#a9b1ae');
+    rect(c,x-2,y-3,4,6,'#546b77');
   }
-  for (const x of [330,354,378]) {
-    rect(c,x,159,22,13,'#2b323d'); rect(c,x+2,160,18,9,'#385e65');
-    line(c,x+4,166,x+9,163,'#82c5b1'); line(c,x+9,163,x+13,165,'#82c5b1');
-    rect(c,x+1,170,20,3,'#697886');
-  }
-  for (const {kind,x,y,w,h} of shipEquipment) {
-    rect(c,x-1,y-h,w+2,h+2,'#353c48');
-    if (kind === 'console') {
-      rect(c,x,y-h,w,h-2,'#778995'); rect(c,x+3,y-h+2,w-6,h-6,'#2c5558');
-      line(c,x+7,y-8,x+19,y-8,'#95c4a0'); line(c,x+19,y-8,x+22,y-10,'#95c4a0');
-      rect(c,x+27,y-11,7,4,'#6aa3a0'); rect(c,x+w-5,y-3,2,1,'#f2d678');
+  // Task stations spread from the engines through the right hand branches.
+  for(const {kind,x,y,w,h,team} of shipEquipment) {
+    const col=tint[team]||'#839280';
+    if(kind==='intel') {
+      rect(c,x-3,y-h-3,w+6,h+6,'#342d27'); rect(c,x,y-h,w,h,'#c3a974');
+      rect(c,x+3,y-h+2,w-6,h-4,col); rect(c,x+5,y-h+4,w-10,2,'#f0d89f');
+    } else if(kind==='generator') {
+      rect(c,x-2,y-h-3,w+4,h+5,'#333b3a'); rect(c,x,y-h,w,h,'#596a5d');
+      for(let i=3;i<w-2;i+=6) { rect(c,x+i,y-h-2,3,h,'#c8b373'); rect(c,x+i+1,y-h+1,1,h-5,'#efe0a0'); }
     } else {
-      rect(c,x,y-h,w,h-2,'#48545a');
-      for (let i=2;i<w-2;i+=6) {
-        rect(c,x+i,y-h-2,4,h,'#88928a'); rect(c,x+i,y-h+1,3,h-5,'#c2a15e');
-        rect(c,x+i+1,y-h+2,1,h-7,'#ebc880');
-      }
+      rect(c,x-2,y-h-3,w+4,h+5,'#493f37'); rect(c,x,y-h,w,h-2,'#8e8069');
+      rect(c,x+3,y-h+2,w-6,h-6,col); rect(c,x+5,y-h+4,w-10,1,'#d8d5b3');
+      rect(c,x+w-4,y-3,2,2,'#f3d46e');
     }
+    c.fillStyle='#f4edcf'; c.font='bold 6px Consolas,monospace'; c.textAlign='center';
+    c.fillText(kind==='generator'?'POWER':'TASK',x+w/2,y-h-5);
   }
-  for (const {name,label:[x,y]} of rooms) {
-    c.font='bold 9px Consolas, monospace'; c.textAlign='center';
-    const width=Math.ceil(c.measureText(name.toUpperCase()).width)+12;
-    rect(c,Math.round(x-width/2),y-8,width,12,'#303640');
-    c.fillStyle='#f2e6bb'; c.fillText(name.toUpperCase(),x,y+1);
+  for(const {name,label:[x,y],floor} of rooms) {
+    if(name==='HALL') continue;
+    c.font='bold 8px Consolas,monospace'; c.textAlign='center';
+    const width=Math.ceil(c.measureText(name.toUpperCase()).width)+10;
+    rect(c,Math.round(x-width/2),y-9,width,12,'#20252ae8');
+    c.fillStyle='#f1e4c2'; c.fillText(name.toUpperCase(),x,y);
   }
+  c.fillStyle='#c5d1d5'; c.font='bold 8px Consolas,monospace'; c.textAlign='center';
+  c.fillText('2FORT · CAPTURE THE INTELLIGENCE',360,12);
   return canvas;
 }
 
-export function startRoom(canvas, paused, sendInput) {
+export function startRoom(canvas, paused, sendInput, sendAction) {
   const ctx = canvas.getContext('2d');
   const backgrounds = {lobby:backdrop(), match:shipBackdrop()};
-  const practice = {x:231,y:158,seat:0,faceLeft:false,moving:false};
+  const practice = {x:358,y:267,seat:0,faceLeft:false,moving:false};
   const pressed = new Set();
   const keyMap = { KeyW:'up', ArrowUp:'up', KeyS:'down', ArrowDown:'down', KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right' };
   let ownSeat = null, phase = 'lobby', round = 0;
-  let players = [], snapshotTime = 0, lastFrame = performance.now();
+  let players = [], flags = {}, snapshotTime = 0, lastFrame = performance.now();
   let lastDx = 0, lastDy = 0, lastSent = 0;
 
   function input(now = performance.now()) {
@@ -212,6 +214,10 @@ export function startRoom(canvas, paused, sendInput) {
   }
   function stopInput() { pressed.clear(); input(); }
   window.addEventListener('keydown',event => {
+    if (phase === 'match' && !paused() && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (event.code === 'KeyE') { event.preventDefault(); sendAction('/interact'); return; }
+      if (event.code === 'KeyF') { event.preventDefault(); sendAction('/attack'); return; }
+    }
     if (!keyMap[event.code] || paused() || event.ctrlKey || event.altKey || event.metaKey || ['INPUT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName)) return;
     event.preventDefault(); pressed.add(event.code); input();
   });
@@ -224,14 +230,34 @@ export function startRoom(canvas, paused, sendInput) {
     });
     button.addEventListener('lostpointercapture',() => { pressed.delete(button.dataset.dir); input(); });
   }
+  function flag(x,y,team,scale=1) {
+    const color=team==='RED'?'#d74943':'#4388d0';
+    ctx.fillStyle='#15191d'; ctx.beginPath(); ctx.ellipse(x,y,7*scale,2*scale,0,0,Math.PI*2); ctx.fill();
+    rect(ctx,x-1*scale,y-18*scale,2*scale,18*scale,'#d2c9b3');
+    polygon(ctx,[[x+scale,y-18*scale],[x+11*scale,y-15*scale],[x+scale,y-11*scale]],color,'#16191d');
+    rect(ctx,x-5*scale,y-2*scale,10*scale,2*scale,color);
+  }
+  function bases() {
+    for(const [team,point] of Object.entries(teamBases)) {
+      const color=team==='RED'?'#a83b37':'#386c9f';
+      ctx.fillStyle=color+'55'; ctx.beginPath(); ctx.ellipse(point.x,point.y,19,9,0,0,Math.PI*2); ctx.fill();
+      rect(ctx,point.x-13,point.y+3,26,4,'#292d30');
+      rect(ctx,point.x-11,point.y,22,3,color);
+      ctx.fillStyle='#eee4cd'; ctx.font='bold 6px Consolas,monospace'; ctx.textAlign='center'; ctx.fillText(team+' BASE',point.x,point.y+13);
+    }
+  }
 
   function character(player,now) {
     const scale = phase === 'match' ? 1 : 1.5;
     const x = Math.round(player.displayX ?? player.x), y = Math.round(player.displayY ?? player.y);
     ctx.fillStyle='#30343e80'; ctx.beginPath(); ctx.ellipse(x,y,8*scale,2*scale,0,0,Math.PI*2); ctx.fill();
+    if(player.alive===false) {
+      line(ctx,x-5,y-8,x+5,y+2,'#f3dfc5',2); line(ctx,x+5,y-8,x-5,y+2,'#f3dfc5',2);
+      return;
+    }
     ctx.save();
     ctx.translate(x-Math.round(10*scale),y-Math.round(19*scale)); ctx.scale(scale,scale);
-    crew(ctx,0,0,player.seat,{flip:player.faceLeft,step:player.moving && Math.floor(now/120)%2});
+    crew(ctx,0,0,player.seat,{flip:player.faceLeft,step:player.moving && Math.floor(now/120)%2,team:player.team});
     ctx.restore();
     if (!player.nick) return;
     ctx.font = 'bold 8px "Segoe UI", sans-serif';
@@ -240,15 +266,19 @@ export function startRoom(canvas, paused, sendInput) {
     const width = Math.ceil(ctx.measureText(player.nick).width)+6;
     const labelX = Math.max(width/2+1,Math.min(canvas.width-width/2-1,x));
     rect(ctx,Math.round(labelX-width/2),labelY-8,width,11,'#161820dd');
-    ctx.fillStyle = player.seat === ownSeat ? '#ffdc64' : '#f1f3f2';
+    ctx.fillStyle = player.seat === ownSeat ? '#ffdc64' : player.team==='RED'?'#ff9388':'#94caff';
     ctx.fillText(player.nick,labelX,labelY);
+    if(player.carryingFlag) flag(x+12,y-Math.round(23*scale),player.carryingFlag,.65);
   }
   function draw(now) {
-    ctx.drawImage(backgrounds[phase],0,0);
+    if (phase === 'lobby') ctx.drawImage(backgrounds[phase],0,0,canvas.width,canvas.height);
+    else ctx.drawImage(backgrounds[phase],0,0);
     const actors = players.length ? players : [practice];
+    if(phase==='match'||phase==='ended') bases();
     const ordered = phase === 'lobby' ? cargo.map(box => ({y:box.y,draw:() => crate(ctx,box)})) : [];
     for (const actor of actors) ordered.push({y:actor.displayY ?? actor.y,draw:() => character(actor,now)});
     ordered.sort((a,b) => a.y-b.y).forEach(item => item.draw());
+    if(phase==='match'||phase==='ended') for(const item of Object.values(flags)) if(item.carrier===null) flag(item.x,item.y,item.team,1);
   }
   function frame(now) {
     const seconds = Math.min((now-lastFrame)/1000,0.045);
@@ -271,6 +301,7 @@ export function startRoom(canvas, paused, sendInput) {
       const sameMap = round === world.round && phase === world.phase;
       if (!sameMap) stopInput();
       phase=world.phase; round=world.round; snapshotTime=performance.now();
+      flags=world.flags||{};
       players = world.players.map(player => {
         const old = sameMap && players.find(p => p.seat===player.seat && p.nick===player.nick);
         const fromX = old ? old.displayX : player.x, fromY = old ? old.displayY : player.y;
