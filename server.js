@@ -51,8 +51,10 @@ export function createLobbyServer() {
       if (!player) continue;
       const seat = seats.indexOf(player);
       if (!player.alive) {
-        if (now >= player.respawnAt) Object.assign(player,spawnPoint('match',seat),{alive:true,respawnAt:0,dx:0,dy:0,lastInput:0,moving:false});
-        changed = true;
+        if (now >= player.respawnAt) {
+          Object.assign(player,spawnPoint('match',seat),{alive:true,respawnAt:0,dx:0,dy:0,lastInput:0,moving:false});
+          changed = true;
+        }
         continue;
       }
       if (phase === 'ended') continue;
@@ -74,7 +76,7 @@ export function createLobbyServer() {
     const seat = seats.findIndex(player => player?.token === token);
     if (seat === -1) return;
     seats[seat] = null;
-    if (phase === 'match') changePhase('lobby');
+    if (phase === 'match' || phase === 'ended') changePhase('lobby');
     broadcast();
     sendWorld();
   }
@@ -152,7 +154,7 @@ export function createLobbyServer() {
             }
             return reply(409,{error:ownFlag.home?'Донесите флаг до своей базы.':'Верните свой флаг на базу, прежде чем захватывать.'});
           }
-          if (!ownFlag.home && near(player,ownFlag)) {
+          if (!ownFlag.home && ownFlag.carrier === null && near(player,ownFlag)) {
             Object.assign(ownFlag,{x:teamBases[team].x,y:teamBases[team].y,home:true,carrier:null});
             sendWorld(); return reply(200,{returned:true});
           }

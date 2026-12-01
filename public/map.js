@@ -1,5 +1,4 @@
-// The Skeld-inspired layout: a large central hub with uneven branches and
-// narrower hallways. These same polygons drive both drawing and collisions.
+// Asymmetric 2Fort-inspired CTF layout. These polygons drive drawing and collision.
 const box=(x1,y1,x2,y2)=>[[x1,y1],[x2,y1],[x2,y2],[x1,y2]];
 const scalePoint=([x,y])=>[Math.round(x*720/464),Math.round(y*440/260)];
 export const lobbyFloor=[[79,117],[122,86],[338,86],[385,117],[399,173],[369,199],[342,212],[121,212],[89,198],[64,174]].map(scalePoint);
@@ -7,8 +6,8 @@ export const cargo=[{x:114,y:158,w:30,h:21},{x:135,y:176,w:36,h:24},{x:316,y:130
 
 export const rooms=[
   {name:'RED WORKSHOP',floor:box(18,40,111,163),label:[65,61],color:'#786654'},
-  {name:'RED INTELLIGENCE',floor:box(119,35,236,116),label:[177,49],color:'#895e53'},
-  {name:'MIDFIELD',floor:box(258,18,453,132),label:[355,34],color:'#777064'},
+  {name:'RED INTELLIGENCE',floor:box(119,35,236,126),label:[177,49],color:'#895e53'},
+  {name:'MIDFIELD',floor:box(258,18,465,132),label:[361,34],color:'#777064'},
   {name:'BLU WORKSHOP',floor:box(518,35,654,141),label:[586,49],color:'#687d8b'},
   {name:'BLU COURTYARD',floor:box(579,157,694,236),label:[636,170],color:'#637783'},
   {name:'BLU UNDERPASS',floor:box(614,249,707,318),label:[660,263],color:'#596f7d'},
@@ -19,12 +18,12 @@ export const rooms=[
   {name:'POWER ROOM',floor:box(166,327,260,420),label:[213,342],color:'#716853'},
   {name:'RED SPAWN',floor:box(35,326,145,422),label:[90,341],color:'#806b56'},
   {name:'RED ARMORY',floor:box(138,176,233,248),label:[185,190],color:'#74645b'},
-  {name:'RED BASE',floor:box(18,181,127,281),label:[72,195],color:'#89645a'},
+  {name:'RED YARD',floor:box(18,181,127,281),label:[72,195],color:'#89645a'},
   {name:'HALL',floor:box(98,91,145,116),label:[121,102],color:'#737b81'},
   {name:'HALL',floor:box(224,73,278,101),label:[251,84],color:'#737b81'},
-  {name:'HALL',floor:box(444,74,535,103),label:[490,85],color:'#737b81'},
-  {name:'HALL',floor:box(362,126,399,207),label:[381,162],color:'#737b81'},
-  {name:'HALL',floor:box(191,111,218,184),label:[204,147],color:'#737b81'},
+  {name:'HALL',floor:box(438,74,535,103),label:[486,85],color:'#737b81'},
+  {name:'HALL',floor:box(362,120,399,207),label:[381,162],color:'#737b81'},
+  {name:'HALL',floor:box(191,104,218,195),label:[204,147],color:'#737b81'},
   {name:'HALL',floor:box(105,243,137,338),label:[121,289],color:'#737b81'},
   {name:'HALL',floor:box(241,346,298,375),label:[269,360],color:'#737b81'},
   {name:'HALL',floor:box(405,254,497,294),label:[451,274],color:'#737b81'},

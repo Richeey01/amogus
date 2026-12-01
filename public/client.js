@@ -6,9 +6,8 @@ const guide = $('guide');
 const roleCard = $('role-card');
 const room = startRoom($('room'), () => guide.open || roleCard.open, sendMovement, sendAction);
 pixelWords();
-crew($('brand-crew').getContext('2d'),0,1);
 const parade = $('parade').getContext('2d');
-for (const [seat,x,y] of [[3,72,8],[2,49,4],[1,26,9],[0,3,5]]) crew(parade,x,y,seat,{flip:seat===3});
+for (const [seat,x,y] of [[3,72,8],[2,49,4],[1,26,9],[0,3,5]]) crew(parade,x,y,seat,{flip:seat===3,team:seat<2?'RED':'BLU'});
 function paintStars() {
   const canvas = $('stars');
   canvas.width = Math.ceil(window.innerWidth / 1.45);
@@ -49,7 +48,7 @@ function render() {
   const playing = phase === 'match' || phase === 'ended';
   $('lobby-heading').hidden = playing;
   $('ship-heading').hidden = !playing;
-  $('map-name').textContent = playing ? '2FORT · CAPTURE THE INTELLIGENCE' : 'Стыковочный отсек';
+  $('map-name').textContent = playing ? '2FORT · CTF' : 'Стыковочный отсек';
   $('camera').textContent = playing ? '2FORT_CTF' : 'CAM_01';
   $('ship-heading').textContent = playing ? '2FORT · RED VS BLU' : 'КАРТА КОРАБЛЯ';
   $('phase-note').textContent = phase === 'ended' ? stateWinner + ' побеждает! Разведданные доставлены трижды.' : playing ? 'Похитите вражескую разведданную, верните её на свою базу. Свой флаг должен быть дома.'
@@ -78,7 +77,7 @@ function render() {
     row.className = 'seat' + (nick ? ' filled' : '') + (index === mySeat ? ' own' : '');
     const avatar = document.createElement('canvas');
     avatar.width = 20; avatar.height = 22; avatar.setAttribute('aria-hidden','true');
-    crew(avatar.getContext('2d'),0,1,index,{vacant: !nick});
+    crew(avatar.getContext('2d'),0,1,index,{vacant: !nick,team:playing?(index<2?'RED':'BLU'):undefined});
     const label = document.createElement('span');
     label.textContent = nick || 'Свободное место';
     const number = document.createElement('small');

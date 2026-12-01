@@ -248,7 +248,7 @@ export function startRoom(canvas, paused, sendInput, sendAction) {
   }
 
   function character(player,now) {
-    const scale = phase === 'match' ? 1 : 1.5;
+    const scale = phase === 'lobby' ? 1.5 : 1;
     const x = Math.round(player.displayX ?? player.x), y = Math.round(player.displayY ?? player.y);
     ctx.fillStyle='#30343e80'; ctx.beginPath(); ctx.ellipse(x,y,8*scale,2*scale,0,0,Math.PI*2); ctx.fill();
     if(player.alive===false) {
@@ -271,8 +271,8 @@ export function startRoom(canvas, paused, sendInput, sendAction) {
     if(player.carryingFlag) flag(x+12,y-Math.round(23*scale),player.carryingFlag,.65);
   }
   function draw(now) {
-    if (phase === 'lobby') ctx.drawImage(backgrounds[phase],0,0,canvas.width,canvas.height);
-    else ctx.drawImage(backgrounds[phase],0,0);
+    if (phase === 'lobby') ctx.drawImage(backgrounds.lobby,0,0,canvas.width,canvas.height);
+    else ctx.drawImage(backgrounds.match,0,0);
     const actors = players.length ? players : [practice];
     if(phase==='match'||phase==='ended') bases();
     const ordered = phase === 'lobby' ? cargo.map(box => ({y:box.y,draw:() => crate(ctx,box)})) : [];
