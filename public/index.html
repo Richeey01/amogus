@@ -64,10 +64,12 @@
         <section class="login" id="solo-panel" hidden>
           <p class="room-code">Одиночная игра</p>
           <p class="solo-count">Игроков <output>1 / 1</output></p>
+          <button id="solo-vision" class="secondary" type="button">Настроить обзор</button>
           <button id="solo-multiplayer" class="secondary" type="button">Настроить сетевую комнату</button>
         </section>
         <section class="login" id="network-panel">
           <p class="room-code">Код комнаты <strong id="active-code"></strong></p>
+          <p id="active-vision" class="room-code"></p>
           <div id="joined" hidden><p>Ваш позывной <strong id="my-nick"></strong></p>
             <button id="room-settings" class="secondary" type="button" hidden>Настройки комнаты</button>
             <button id="start" class="primary" type="button" disabled>Начать матч</button>
@@ -88,16 +90,16 @@
   <dialog id="room-config" aria-labelledby="room-config-title">
     <h2 id="room-config-title">Настройки комнаты</h2>
     <form id="room-config-form">
+      <fieldset id="room-limit-field">
       <label for="room-limit">Количество игроков</label>
       <select id="room-limit"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option></select>
+      </fieldset>
+      <label for="vision-radius">Радиус обзора</label>
+      <select id="vision-radius"></select>
       <p id="config-error" class="error" role="alert" hidden></p>
       <button class="primary" type="submit">Сохранить</button>
       <button id="cancel-config" class="secondary" type="button">Отмена</button>
     </form>
-  </dialog>
-  <dialog id="placeholder" aria-labelledby="placeholder-title">
-    <h2 id="placeholder-title"></h2><p id="placeholder-copy"></p>
-    <button class="primary close" type="button">Понятно</button>
   </dialog>
   <dialog id="role-card" aria-labelledby="role-title"><p class="role-label">Ваша тайная роль</p>
     <canvas id="role-avatar" width="20" height="22" aria-hidden="true"></canvas>

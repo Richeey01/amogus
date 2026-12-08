@@ -1,4 +1,5 @@
 import { crew, starNoise } from './art.js';
+import { defaultVision, withinVision } from './vision.js';
 import { lobbyFloor as floor, cargo, rooms, tables, shipEquipment, fieldSize, move, spawnPoint } from './map.js';
 
 function polygon(ctx, points, color, outline) {
@@ -197,6 +198,14 @@ export function startRoom(canvas, paused, sendInput, showInteraction) {
   let players = [], snapshotTime = 0, lastFrame = performance.now();
   let lastDx = 0, lastDy = 0, lastSent = 0;
   let nearLaptop = false;
+  let visionRadius = defaultVision;
+  let viewportWidth = canvas.width, viewportHeight = canvas.height;
+  new ResizeObserver(([{contentRect}]) => {
+    if (!contentRect.width || !contentRect.height) return;
+    const resolution = Math.min(1,960/contentRect.width,720/contentRect.height);
+    viewportWidth = Math.max(1,Math.round(contentRect.width*resolution));
+    viewportHeight = Math.max(1,Math.round(contentRect.height*resolution));
+  }).observe(canvas);
   const laptops = {
     lobby: [{x:332,y:109,depth:130}],
     match: [{x:108,y:367,depth:372},{x:675,y:379,depth:384}]
@@ -242,18 +251,26 @@ export function startRoom(canvas, paused, sendInput, showInteraction) {
     ctx.textAlign='center';
     const labelY = y-Math.round(20*scale)-3;
     const width = Math.ceil(ctx.measureText(player.nick).width)+6;
-    const labelX = Math.max(width/2+1,Math.min(canvas.width-width/2-1,x));
-    rect(ctx,Math.round(labelX-width/2),labelY-8,width,11,'#161820dd');
+    rect(ctx,Math.round(x-width/2),labelY-8,width,11,'#161820dd');
     ctx.fillStyle = player.seat === ownSeat ? '#ffdc64' : '#f1f3f2';
-    ctx.fillText(player.nick,labelX,labelY);
+    ctx.fillText(player.nick,x,labelY);
   }
-  function draw(now) {
-    const background = backgrounds[phase];
-    if (canvas.width !== background.width || canvas.height !== background.height) {
-      canvas.width = background.width;
-      canvas.height = background.height;
+  function draw(now,local) {
+    if (canvas.width !== viewportWidth || canvas.height !== viewportHeight) {
+      canvas.width = viewportWidth;
+      canvas.height = viewportHeight;
     }
-    ctx.drawImage(background,0,0);
+    const centerX = canvas.width/2, centerY = canvas.height/2;
+    const zoom = Math.max(canvas.width/340,canvas.height/230);
+    const focus = local ?? practice;
+    const camera = {x:focus.displayX ?? focus.x,y:focus.displayY ?? focus.y};
+    rect(ctx,0,0,canvas.width,canvas.height,'#090a0e');
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(centerX,centerY);
+    ctx.scale(zoom,zoom);
+    ctx.translate(-camera.x,-camera.y);
+    ctx.drawImage(backgrounds[phase],0,0);
     const actors = players.length ? players : [practice];
     const ordered = phase === 'lobby' ? cargo.map(box => ({y:box.y,draw:() => crate(ctx,box)})) : [];
     for (const {x,y,depth} of laptops[phase]) ordered.push({y:depth,draw:() => {
@@ -264,8 +281,20 @@ export function startRoom(canvas, paused, sendInput, showInteraction) {
       rect(ctx,x-11,y+2,22,3,'#919fb2');
       rect(ctx,x-10,y+5,20,1,'#252d3f');
     }});
-    for (const actor of actors) ordered.push({y:actor.displayY ?? actor.y,draw:() => character(actor,now)});
+    for (const actor of actors) {
+      const position = {x:actor.displayX ?? actor.x,y:actor.displayY ?? actor.y};
+      if (phase === 'match' && !withinVision(camera,position,visionRadius)) continue;
+      ordered.push({y:position.y,draw:() => character(actor,now)});
+    }
     ordered.sort((a,b) => a.y-b.y).forEach(item => item.draw());
+    ctx.restore();
+    if (phase === 'match') {
+      const radius = visionRadius*zoom;
+      const fog = ctx.createRadialGradient(centerX,centerY,radius*0.76,centerX,centerY,radius);
+      fog.addColorStop(0,'#090a0e00');
+      fog.addColorStop(1,'#090a0e');
+      rect(ctx,0,0,canvas.width,canvas.height,fog);
+    }
   }
   function frame(now) {
     const seconds = Math.min((now-lastFrame)/1000,0.045);
@@ -282,16 +311,18 @@ export function startRoom(canvas, paused, sendInput, showInteraction) {
     const local = ownSeat === null ? practice : players.find(player => player.seat === ownSeat);
     const inRange = Boolean(local && laptops[phase].some(({x,depth}) => Math.hypot(local.x-x,local.y-depth) <= 42));
     if (nearLaptop !== inRange) { nearLaptop = inRange; showInteraction(inRange); }
-    draw(now); requestAnimationFrame(frame);
+    draw(now,local); requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   return {
     canUseLaptop() { return nearLaptop; },
-    startSolo() {
+    setVision(radius) { visionRadius=radius; },
+    startSolo(radius) {
       stopInput();
       ownSeat=null;
       players=[];
       phase='match';
+      visionRadius=radius;
       Object.assign(practice,spawnPoint('match',0),{faceLeft:false,moving:false});
     },
     setSeat(value) { ownSeat=value; stopInput(); },
@@ -299,6 +330,7 @@ export function startRoom(canvas, paused, sendInput, showInteraction) {
       const sameMap = round === world.round && phase === world.phase;
       if (!sameMap) stopInput();
       phase=world.phase; round=world.round; snapshotTime=performance.now();
+      visionRadius=world.visionRadius ?? defaultVision;
       players = world.players.map(player => {
         const old = sameMap && players.find(p => p.seat===player.seat && p.nick===player.nick);
         const fromX = old ? old.displayX : player.x, fromY = old ? old.displayY : player.y;

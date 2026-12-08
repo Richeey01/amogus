@@ -1,10 +1,10 @@
 import { crew, spritesReady, starNoise } from './art.js';
 import { startRoom } from './room.js';
+import { defaultVision, visionRadii } from './vision.js';
 
 const $ = id => document.getElementById(id);
 const guide = $('guide');
 const roleCard = $('role-card');
-const placeholder = $('placeholder');
 const fullscreen = $('fullscreen');
 const laptopPanel = $('crew-hud');
 const laptopButton = $('use-laptop');
@@ -81,6 +81,16 @@ let seats = [null,null,null,null];
 let busy = false;
 let phase = 'lobby', round = 0, myRole = null, sequence = 0;
 let roomLimit = 4, hostSeat = null, newRoomLimit = 4;
+let roomVision = defaultVision, newRoomVision = defaultVision, soloVision = defaultVision;
+let configMode = 'solo';
+const visionNames = ['Малый','Средний','Большой'];
+for (const [index,radius] of visionRadii.entries()) {
+  $('vision-radius').add(new Option(visionNames[index] + ' · ' + radius, radius));
+}
+try {
+  const saved = Number(localStorage.getItem('orbita.soloVision'));
+  if (visionRadii.includes(saved)) soloVision = saved;
+} catch {}
 function clearRole() {
   myRole = null;
   if (roleCard.open) roleCard.close();
@@ -109,6 +119,7 @@ function render() {
   $('network-roster').hidden = solo;
   $('leave-solo').hidden = !solo;
   $('active-code').textContent = roomCode;
+  $('active-vision').textContent = 'Радиус обзора: ' + roomVision;
   $('start').hidden = playing;
   $('start').disabled = busy || !session || count !== roomLimit;
   $('start').textContent = count === roomLimit ? 'Начать матч' : 'Ждём экипаж · ' + count + ' / ' + roomLimit;
@@ -157,8 +168,9 @@ events.addEventListener('world',event => {
   const changed = round !== state.round || phase !== state.phase;
   const nextLimit = state.limit ?? 4;
   const nextHost = state.hostSeat ?? null;
-  const settingsChanged = roomLimit !== nextLimit || hostSeat !== nextHost;
-  roomLimit = nextLimit; hostSeat = nextHost;
+  const nextVision = state.visionRadius ?? defaultVision;
+  const settingsChanged = roomLimit !== nextLimit || hostSeat !== nextHost || roomVision !== nextVision;
+  roomLimit = nextLimit; hostSeat = nextHost; roomVision = nextVision;
   if (changed) {
     if (mySeat !== null && phase === 'match' && state.phase === 'lobby') {
       showError('Игрок вышел. Можно начать новый матч, когда заняты все места.');
@@ -177,7 +189,7 @@ events.onerror = () => {
   const rejoin = mySeat !== null && !solo;
   session = null; mySeat = null; busy = false; seats = [null,null,null,null];
   phase = 'lobby'; round = 0; clearRole();
-  roomLimit = 4; hostSeat = null;
+  roomLimit = 4; hostSeat = null; roomVision = defaultVision;
   if (roomConfig.open) roomConfig.close();
   if (!solo) {
     room.setSeat(null); room.setWorld({phase,round,players:[]});
@@ -221,7 +233,7 @@ $('join-form').addEventListener('submit',event => {
   const nick = $('nick').value;
   const code = $('room-input').value.trim();
   if (event.submitter === $('join')) action('/join',{nick,code});
-  else action('/create-room',{nick,limit:newRoomLimit});
+  else action('/create-room',{nick,limit:newRoomLimit,visionRadius:newRoomVision});
 });
 $('room-input').addEventListener('input',() => { showError(); render(); });
 $('room-input').addEventListener('keydown',event => {
@@ -232,7 +244,7 @@ $('room-input').addEventListener('keydown',event => {
 function finishIntro() { if (screen === 'splash') showScreen('menu'); }
 setTimeout(finishIntro,1600);
 $('skip-intro').addEventListener('click',() => { enterFullscreen(); finishIntro(); });
-$('solo').addEventListener('click',() => { enterFullscreen(); solo=true; room.startSolo(); showScreen('game'); });
+$('solo').addEventListener('click',() => { enterFullscreen(); solo=true; room.startSolo(soloVision); showScreen('game'); });
 $('leave-solo').addEventListener('click',() => { solo=false; showScreen('menu'); });
 $('multi').addEventListener('click',() => { enterFullscreen(); showError(); showScreen('multiplayer'); });
 $('exit').addEventListener('click',() => {
@@ -253,35 +265,43 @@ document.addEventListener('keydown',event => {
 $('solo-multiplayer').addEventListener('click',() => {
   solo=false;
   showScreen('multiplayer');
-  openRoomConfig(newRoomLimit);
+  openRoomConfig('create');
 });
 for (const button of document.querySelectorAll('.menu-back:not(#leave-solo)')) {
   button.addEventListener('click',() => { if (!busy) showScreen('menu'); });
 }
-function openRoomConfig(limit) {
+function openRoomConfig(mode) {
   showError();
-  $('room-limit').value = String(limit);
+  configMode = mode;
+  $('room-config-title').textContent = mode === 'solo' ? 'Настройки обзора' : 'Настройки комнаты';
+  $('room-limit-field').hidden = mode === 'solo';
+  $('room-limit').value = String(mode === 'room' ? roomLimit : newRoomLimit);
+  $('vision-radius').value = String(mode === 'solo' ? soloVision : mode === 'room' ? roomVision : newRoomVision);
   roomConfig.showModal();
 }
-$('customize').addEventListener('click',() => openRoomConfig(newRoomLimit));
-$('room-settings').addEventListener('click',() => openRoomConfig(roomLimit));
+$('customize').addEventListener('click',() => openRoomConfig('create'));
+$('room-settings').addEventListener('click',() => openRoomConfig('room'));
+$('settings').addEventListener('click',() => openRoomConfig('solo'));
+$('solo-vision').addEventListener('click',() => openRoomConfig('solo'));
 $('cancel-config').addEventListener('click',() => roomConfig.close());
 $('room-config-form').addEventListener('submit',event => {
   event.preventDefault();
   const limit = Number($('room-limit').value);
-  if (screen === 'game') action('/room-settings',{limit});
-  else {
-    newRoomLimit=limit;
-    $('customize').textContent='Настроить комнату · ' + limit + ' игрока';
-    roomConfig.close();
+  const visionRadius = Number($('vision-radius').value);
+  if (configMode === 'room') {
+    action('/room-settings',{limit,visionRadius});
+    return;
   }
+  if (configMode === 'solo') {
+    soloVision = visionRadius;
+    room.setVision(visionRadius);
+    try { localStorage.setItem('orbita.soloVision',String(visionRadius)); } catch {}
+  } else {
+    newRoomLimit = limit;
+    newRoomVision = visionRadius;
+  }
+  roomConfig.close();
 });
-$('settings').addEventListener('click',() => {
-  $('placeholder-title').textContent='Настройки';
-  $('placeholder-copy').textContent='Настройки игры появятся в следующей версии.';
-  placeholder.showModal();
-});
-placeholder.querySelector('.close').addEventListener('click',() => placeholder.close());
 $('leave').addEventListener('click',() => action('/leave',{}));
 $('start').addEventListener('click',() => action('/start',{round}));
 $('reveal').addEventListener('click',() => {

@@ -46,7 +46,6 @@ button:disabled { opacity: .55; cursor: default; }
 #room-input, .room-code strong { font-family: var(--mono); letter-spacing: .15em; text-transform: uppercase; }
 .room-code { color: var(--muted); }
 .menu-back { padding-inline: 18px; margin: 18px auto 0; width: auto; }
-#placeholder-copy { margin: 10px 0 18px; color: var(--muted); }
 .brand canvas, .seat canvas { display: block; image-rendering: pixelated; }
 #brand-crew { width: 32px; height: auto; }
 .header-tools { gap: 24px; }
@@ -177,7 +176,10 @@ body.playing .header-tools { gap: 8px; }
 .terminal .seat { background: #10152160; }
 .solo-count { margin: 10px 0; }
 .solo-count output { margin-left: 6px; }
-#room-limit { min-height: 40px; padding: 0 10px; background: #121723; color: var(--paper); border: 1px solid var(--edge); border-radius: 5px; font: inherit; }
+#room-config select { min-height: 40px; padding: 0 10px; background: #121723; color: var(--paper); border: 1px solid var(--edge); border-radius: 5px; font: inherit; }
+#room-limit-field { display: grid; gap: 8px; padding: 0; margin: 0; border: 0; }
+#active-vision { margin-top: 6px; font-size: 14px; }
+#solo-vision { margin-bottom: 8px; }
 #leave-solo { position: absolute; top: 14px; right: 14px; width: auto; padding: 0 14px; }
 @media (pointer: coarse), (max-width: 730px) { .touch-keys { display: flex; } }
 @media (pointer: coarse), (max-width: 730px) { #use-laptop { bottom: 69px; } }

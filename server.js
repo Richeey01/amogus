@@ -4,6 +4,7 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomInt, randomUUID } from 'node:crypto';
 import { move, spawnPoint } from './public/map.js';
+import { defaultVision, visionRadii, withinVision } from './public/vision.js';
 
 const publicDirectory = new URL('./public/', import.meta.url);
 const spriteDirectory = new URL('./спрайты/', import.meta.url);
@@ -13,14 +14,15 @@ const validLimit = limit => Number.isInteger(limit) && limit >= 2 && limit <= ma
 
 export function createLobbyServer() {
   const clients = new Map();
-  const makeRoom = (code,limit = maxPlayers) => ({ code, limit, host:null, seats:Array(maxPlayers).fill(null), round:0, phase:'lobby' });
+  const makeRoom = (code,limit = maxPlayers,visionRadius = defaultVision) =>
+    ({code,limit,visionRadius,host:null,seats:Array(maxPlayers).fill(null),round:0,phase:'lobby'});
   const defaultRoom = makeRoom('');
   const rooms = new Map();
   const memberships = new Map();
   const sendEvent = (stream, event, data) => stream.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
   const roster = room => room.seats.map(player => player ? player.nick : null);
   const world = room => ({
-    phase:room.phase, round:room.round, limit:room.limit,
+    phase:room.phase, round:room.round, limit:room.limit, visionRadius:room.visionRadius,
     hostSeat:room.host ? room.seats.findIndex(player => player?.token === room.host) : null,
     players: room.seats.flatMap((player,seat) => player ? [{
       seat, nick:player.nick, x:Math.round(player.x*10)/10, y:Math.round(player.y*10)/10,
@@ -33,7 +35,20 @@ export function createLobbyServer() {
       if (memberRoom === room || (!memberRoom && room === defaultRoom)) sendEvent(stream,event,data);
     }
   }
-  function sendWorld(room) { broadcast(room,'world',world(room)); }
+  function sendWorld(room) {
+    const snapshot = world(room);
+    if (room.phase !== 'match' || !room.code) {
+      broadcast(room,'world',snapshot);
+      return;
+    }
+    // Each connection sees only players within its character's radius.
+    for (const [seat,player] of room.seats.entries()) {
+      if (!player) continue;
+      const observer = snapshot.players.find(actor => actor.seat === seat);
+      const players = snapshot.players.filter(actor => withinVision(observer,actor,room.visionRadius));
+      sendEvent(clients.get(player.token),'world',{...snapshot,players});
+    }
+  }
   function resetPlayer(room,player,seat) {
     Object.assign(player,spawnPoint(room.phase,seat),{ role:null,dx:0,dy:0,faceLeft:false,moving:false,lastInput:0,sequence:-1 });
   }
@@ -115,10 +130,13 @@ export function createLobbyServer() {
       if (path === '/room-settings') {
         if (currentRoom?.host !== token) return reply(403,{error:'Настройки доступны владельцу комнаты.'});
         if (currentRoom.phase !== 'lobby') return reply(409,{error:'Настройки доступны до начала матча.'});
-        const limit = data?.limit;
+        const limit = data?.limit ?? currentRoom.limit;
+        const visionRadius = data?.visionRadius ?? currentRoom.visionRadius;
         if (!validLimit(limit)) return reply(400,{error:'Выберите лимит от 2 до 4 игроков.'});
+        if (!visionRadii.includes(visionRadius)) return reply(400,{error:'Выберите допустимый радиус обзора.'});
         if (limit < currentRoom.seats.filter(Boolean).length) return reply(409,{error:'В комнате уже больше игроков, чем допускает этот лимит.'});
         currentRoom.limit = limit;
+        currentRoom.visionRadius = visionRadius;
         sendWorld(currentRoom);
         return reply(200,{});
       }
@@ -161,10 +179,12 @@ export function createLobbyServer() {
       let room = defaultRoom;
       if (path === '/create-room') {
         const limit = data.limit ?? maxPlayers;
+        const visionRadius = data.visionRadius ?? defaultVision;
         if (!validLimit(limit)) return reply(400,{error:'Выберите лимит от 2 до 4 игроков.'});
+        if (!visionRadii.includes(visionRadius)) return reply(400,{error:'Выберите допустимый радиус обзора.'});
         let code;
         do { code = randomInt(36**6).toString(36).padStart(6,'0').toUpperCase(); } while (rooms.has(code));
-        room = makeRoom(code,limit);
+        room = makeRoom(code,limit,visionRadius);
         room.host = token;
         rooms.set(code,room);
       } else if (data?.code !== undefined) {

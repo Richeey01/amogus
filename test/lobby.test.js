@@ -193,6 +193,25 @@ test('room owner can change the player limit before starting a match', {timeout:
   assert.equal((await post(host,'/room-settings',{limit:4})).status,409);
 });
 
+test('room vision is shared and match snapshots omit players beyond it', {timeout:10000}, async t => {
+  const {tabs,post} = await setup(t);
+  const [host,near,far] = tabs;
+  assert.equal((await post(host,'/create-room',{nick:'Комета',visionRadius:500})).status,400);
+  const {code} = await (await post(host,'/create-room',{nick:'Комета',limit:3,visionRadius:125})).json();
+  await post(near,'/join',{nick:'Луна',code});
+  await post(far,'/join',{nick:'Марс',code});
+  await until(() => far.world?.visionRadius === 125);
+  assert.equal((await post(near,'/room-settings',{visionRadius:65})).status,403);
+  assert.equal((await post(host,'/room-settings',{visionRadius:65})).status,200);
+  await until(() => far.world.visionRadius === 65);
+  assert.equal((await post(host,'/start',{round:0})).status,200);
+  await until(() => [host,near,far].every(tab => tab.world?.phase === 'match'));
+  assert.deepEqual(host.world.players.map(p => p.seat),[0,1]);
+  assert.deepEqual(near.world.players.map(p => p.seat),[0,1]);
+  assert.deepEqual(far.world.players.map(p => p.seat),[2]);
+  assert.equal((await post(host,'/room-settings',{visionRadius:125})).status,409);
+});
+
 test('the imported map connects the west spawn to midfield and stops movement at obstacles', () => {
   const player = spawnPoint('match',0);
   function walk(dx,dy,steps) { for (let i=0;i<steps;i++) move('match',player,dx,dy,1/95); }
