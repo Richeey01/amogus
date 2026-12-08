@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createLobbyServer } from '../server.js';
@@ -52,7 +53,7 @@ async function setup(t) {
   });
   for (let i=0;i<5;i++) tabs.push(await openTab(url));
   const post = (tab,path,data) => fetch(url + path,{ method:'POST',headers:{'Content-Type':'application/json','X-Lobby-Session':tab.token},body:JSON.stringify(typeof data === 'string' ? {nick:data} : data) });
-  return {tabs,post};
+  return {tabs,post,url};
 }
 test('four unique seats stay in sync across joins, disconnections and leaves', {timeout:10000}, async t => {
   const {tabs,post} = await setup(t);
@@ -192,12 +193,24 @@ test('room owner can change the player limit before starting a match', {timeout:
   assert.equal((await post(host,'/room-settings',{limit:4})).status,409);
 });
 
-test('the three rooms are connected and a crewmate stops at the ship hull', () => {
+test('the imported map connects the west spawn to midfield and stops movement at obstacles', () => {
   const player = spawnPoint('match',0);
-  function walk(dx,dy,steps) { for (let i=0;i<steps;i++) move('match',player,dx,dy,1/70); }
-  walk(1,0,31); walk(0,1,122);
-  assert.deepEqual([player.x,player.y],[232,194]);
-  walk(-1,0,150); assert.equal(player.x,82);
-  walk(1,0,280); assert.equal(player.x,362);
-  walk(1,0,200); assert.ok(player.x < 442);
+  function walk(dx,dy,steps) { for (let i=0;i<steps;i++) move('match',player,dx,dy,1/95); }
+  walk(1,0,40); walk(0,-1,131);
+  assert.deepEqual([player.x,player.y],[120,229]); // West yard
+  walk(1,0,44); walk(0,-1,24); walk(1,0,40); walk(0,-1,110); walk(1,0,116);
+  assert.deepEqual([player.x,player.y],[320,95]); // Midfield
+  walk(0,-1,150);
+  assert.deepEqual([player.x,player.y],[320,84]); // Table
+});
+
+test('the server serves the original Aktan animation sheets', {timeout:10000}, async t => {
+  const {url} = await setup(t);
+  for (const name of ['red-shirt','gray-helmet','hard-hat','gas-mask']) {
+    const file = name + '-run.png';
+    const response = await fetch(url + '/sprites/' + file);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-type'),'image/png');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),await readFile(new URL('../спрайты/' + file,import.meta.url)));
+  }
 });

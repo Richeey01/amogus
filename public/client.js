@@ -1,4 +1,4 @@
-import { crew, starNoise } from './art.js';
+import { crew, spritesReady, starNoise } from './art.js';
 import { startRoom } from './room.js';
 
 const $ = id => document.getElementById(id);
@@ -52,17 +52,20 @@ function showScreen(next) {
   if (next === 'multiplayer') $('nick').focus({preventScroll:true});
 }
 
-for (const id of ['splash-art','menu-art']) {
-  const ctx = $(id).getContext('2d');
-  starNoise(ctx,104,56,36,65);
-  ctx.lineWidth=1;
-  ctx.strokeStyle='#747f99';
-  ctx.beginPath(); ctx.ellipse(52,31,45,12,-0.32,0,Math.PI*2); ctx.stroke();
-  ctx.save(); ctx.translate(32,4); ctx.scale(2,2);
-  crew(ctx,0,0,1); ctx.restore();
-  ctx.fillStyle='#ffdc64'; ctx.fillRect(87,22,4,4);
-}
-crew($('brand-crew').getContext('2d'),0,1);
+spritesReady.then(() => {
+  for (const id of ['splash-art','menu-art']) {
+    const ctx = $(id).getContext('2d');
+    starNoise(ctx,104,56,36,65);
+    ctx.lineWidth=1;
+    ctx.strokeStyle='#747f99';
+    ctx.beginPath(); ctx.ellipse(52,31,45,12,-0.32,0,Math.PI*2); ctx.stroke();
+    ctx.save(); ctx.translate(32,4); ctx.scale(2,2);
+    crew(ctx,0,0,1); ctx.restore();
+    ctx.fillStyle='#ffdc64'; ctx.fillRect(87,22,4,4);
+  }
+  crew($('brand-crew').getContext('2d'),0,2);
+  render();
+});
 function paintStars() {
   const canvas = $('stars');
   canvas.width = Math.ceil(window.innerWidth / 1.45);
@@ -128,7 +131,7 @@ function render() {
     row.className = 'seat' + (nick ? ' filled' : '') + (index === mySeat ? ' own' : '');
     const avatar = document.createElement('canvas');
     avatar.width = 20; avatar.height = 22; avatar.setAttribute('aria-hidden','true');
-    crew(avatar.getContext('2d'),0,1,index,{vacant: !nick});
+    crew(avatar.getContext('2d'),0,2,index,{vacant: !nick});
     const label = document.createElement('span');
     label.textContent = nick || 'Свободное место';
     const number = document.createElement('small');
@@ -288,7 +291,7 @@ $('reveal').addEventListener('click',() => {
   $('role-title').textContent = impostor ? 'Предатель' : 'Член экипажа';
   $('role-detail').textContent = impostor ? 'Вы единственный предатель на борту. Сохраните роль в тайне.' : 'Наблюдайте за перемещениями остальных.';
   const ctx = $('role-avatar').getContext('2d');
-  ctx.clearRect(0,0,20,22); crew(ctx,0,1,mySeat);
+  ctx.clearRect(0,0,20,22); crew(ctx,0,2,mySeat);
   roleCard.showModal();
 });
 $('hide-role').addEventListener('click',() => roleCard.close());

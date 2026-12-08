@@ -6,6 +6,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { move, spawnPoint } from './public/map.js';
 
 const publicDirectory = new URL('./public/', import.meta.url);
+const spriteDirectory = new URL('./спрайты/', import.meta.url);
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
 const maxPlayers = 4;
 const validLimit = limit => Number.isInteger(limit) && limit >= 2 && limit <= maxPlayers;
@@ -189,13 +190,14 @@ export function createLobbyServer() {
       response.writeHead(405).end();
       return;
     }
-    const name = path === '/' ? 'index.html' : path.slice(1);
+    const sprite = /^\/sprites\/([a-z-]+-(?:body|run)\.png)$/.exec(path);
+    const name = sprite?.[1] ?? (path === '/' ? 'index.html' : path.slice(1));
     if (!/^[\w-]+\.(html|css|js|png)$/.test(name)) {
       response.writeHead(404).end();
       return;
     }
     try {
-      const file = await readFile(new URL(name, publicDirectory));
+      const file = await readFile(new URL(name, sprite ? spriteDirectory : publicDirectory));
       response.writeHead(200, { 'Content-Type': mime[extname(name)] + (name.endsWith('.png') ? '' : '; charset=utf-8'), 'Cache-Control':'no-cache' });
       response.end(file);
     } catch {

@@ -1,51 +1,33 @@
-// Original pixel-art maintenance robot.
-const suit = [
-  '.........hh.........',
-  '.........oo.........',
-  '.........do.........',
-  '.....oooooooooo.....',
-  '....ohhhhhhhhhmo....',
-  '...ohmmmmmmmmmmdo...',
-  '...omoooooooooodo...',
-  '...omovwvvvwvvodo...',
-  '...omovvvvvvvvodo...',
-  '....omooaoaaoodo....',
-  '.....oooooooooo.....',
-  '...oooodmmmdooooo...',
-  '..odoomhhmmmdoomdo..',
-  '..odoommmhmmdoodo...',
-  '...ooommmmmddooo....',
-  '.....odmddmddo......',
-  '.....ooooooooo......',
-  '.....odoooodoo......',
-  '....omdo..odmo......',
-  '....oooo..oooo......',
-];
-export const palettes = [
-  ['#d93546','#ff6262','#831f3e'], ['#36c9d5','#8aeee9','#24798b'],
-  ['#94be46','#cdeb72','#52753b'], ['#9470d5','#c2a1fb','#5c4083']
-];
-export function crew(ctx, x, y, seat = 0, options = {}) {
-  const vacant = options.vacant;
-  const [m,h,d] = palettes[seat] || palettes[0];
-  const colors = vacant ? { o:'#555866', m:'#30323d', h:'#383b47', d:'#2c2e38', v:'#474a58', w:'#545867', a:'#414551' } :
-    { o:'#16151e', m, h, d, v:'#9ad5dc', w:'#e6faf2', a:'#548090' };
+const frameCount = 8;
+const sprites = ['red-shirt','gray-helmet','hard-hat','gas-mask'].map(name => {
+  const image = new Image();
+  const ready = new Promise(resolve => {
+    image.onload = resolve;
+    image.onerror = resolve;
+  });
+  image.src = '/sprites/' + name + '-run.png';
+  return {image,ready};
+});
+
+export const spritesReady = Promise.all(sprites.map(sprite => sprite.ready));
+
+export function crew(ctx, x, y, seat = 0, {flip = false, frame = 0, vacant = false} = {}) {
+  const {image} = sprites[seat];
   ctx.save();
-  ctx.translate(Math.round(x),Math.round(y));
-  if (options.flip) { ctx.translate(20,0); ctx.scale(-1,1); }
-  for (const [row, line] of suit.entries()) {
-    for (let col = 0; col < line.length; col++) {
-      const color = colors[line[col]];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      // Stagger the boots on alternating walking frames.
-      const step = options.step && row > 16 && col < 10 ? 1 : 0;
-      ctx.fillRect(col, row - step, 1, 1);
-    }
+  ctx.imageSmoothingEnabled = false;
+  if (vacant) {
+    ctx.fillStyle = '#555d6e';
+    ctx.fillRect(x+7,y+3,6,6);
+    ctx.fillRect(x+5,y+11,10,7);
+  } else if (image.naturalWidth) {
+    const width = image.naturalWidth / frameCount;
+    const height = image.naturalHeight / 2;
+    // Aktan's sheets have right-facing frames above the left-facing frames.
+    ctx.drawImage(image,(frame % frameCount)*width,flip ? height : 0,width,height,
+      Math.round(x+(20-width)/2),y+20-height,width,height);
   }
   ctx.restore();
 }
-
 
 export function starNoise(ctx, w, h, seed, count) {
   let state = seed;
