@@ -1,5 +1,5 @@
 import { crew, starNoise } from './art.js';
-import { lobbyFloor as floor, cargo, rooms, passages, tables, shipEquipment, move } from './map.js';
+import { lobbyFloor as floor, cargo, rooms, passages, tables, shipEquipment, move, spawnPoint } from './map.js';
 
 function polygon(ctx, points, color, outline) {
   ctx.beginPath();
@@ -188,7 +188,7 @@ function shipBackdrop() {
   return canvas;
 }
 
-export function startRoom(canvas, paused, sendInput) {
+export function startRoom(canvas, paused, sendInput, showInteraction) {
   const ctx = canvas.getContext('2d');
   const backgrounds = {lobby:backdrop(), match:shipBackdrop()};
   const practice = {x:231,y:158,seat:0,faceLeft:false,moving:false};
@@ -197,6 +197,7 @@ export function startRoom(canvas, paused, sendInput) {
   let ownSeat = null, phase = 'lobby', round = 0;
   let players = [], snapshotTime = 0, lastFrame = performance.now();
   let lastDx = 0, lastDy = 0, lastSent = 0;
+  let nearLaptop = false;
 
   function input(now = performance.now()) {
     if (paused()) pressed.clear();
@@ -247,6 +248,16 @@ export function startRoom(canvas, paused, sendInput) {
     ctx.drawImage(backgrounds[phase],0,0);
     const actors = players.length ? players : [practice];
     const ordered = phase === 'lobby' ? cargo.map(box => ({y:box.y,draw:() => crate(ctx,box)})) : [];
+    const laptop = phase === 'lobby' ? {x:332,y:109,depth:130} : {x:302,y:65,depth:68};
+    ordered.push({y:laptop.depth,draw:() => {
+      const {x,y} = laptop;
+      rect(ctx,x-9,y-10,18,12,'#131927');
+      rect(ctx,x-7,y-8,14,8,nearLaptop ? '#72cbd1' : '#416a7c');
+      rect(ctx,x-5,y-6,8,1,'#b9ede1');
+      rect(ctx,x-5,y-4,4,1,'#96c9c8');
+      rect(ctx,x-11,y+2,22,3,'#919fb2');
+      rect(ctx,x-10,y+5,20,1,'#252d3f');
+    }});
     for (const actor of actors) ordered.push({y:actor.displayY ?? actor.y,draw:() => character(actor,now)});
     ordered.sort((a,b) => a.y-b.y).forEach(item => item.draw());
   }
@@ -255,17 +266,29 @@ export function startRoom(canvas, paused, sendInput) {
     lastFrame = now; input(now);
     if (!players.length) {
       practice.moving = Boolean(lastDx || lastDy);
-      move('lobby',practice,lastDx,lastDy,seconds);
+      move(phase,practice,lastDx,lastDy,seconds);
     }
     const t = Math.min(1,(now-snapshotTime)/50);
     for (const p of players) {
       p.displayX = p.fromX + (p.x-p.fromX)*t;
       p.displayY = p.fromY + (p.y-p.fromY)*t;
     }
+    const local = ownSeat === null ? practice : players.find(player => player.seat === ownSeat);
+    const [targetX,targetY] = phase === 'lobby' ? [332,130] : [302,68];
+    const inRange = Boolean(local && Math.hypot(local.x-targetX,local.y-targetY) <= 42);
+    if (nearLaptop !== inRange) { nearLaptop = inRange; showInteraction(inRange); }
     draw(now); requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   return {
+    canUseLaptop() { return nearLaptop; },
+    startSolo() {
+      stopInput();
+      ownSeat=null;
+      players=[];
+      phase='match';
+      Object.assign(practice,spawnPoint('match',0),{faceLeft:false,moving:false});
+    },
     setSeat(value) { ownSeat=value; stopInput(); },
     setWorld(world) {
       const sameMap = round === world.round && phase === world.phase;

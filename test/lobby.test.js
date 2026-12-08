@@ -115,6 +115,83 @@ test('four players move together, receive individual roles, and reset on departu
   assert.notEqual(tabs[4].roles[0].round,round);
 });
 
+test('a sole crewmate can explore the ship and free the lobby on exit', {timeout:10000}, async t => {
+  const {tabs,post} = await setup(t);
+  const [visitor,solo] = tabs;
+  await post(visitor,'/join','Спутник');
+  await post(solo,'/join','Комета');
+  const start = {round:0,mode:'solo'};
+  assert.equal((await post(solo,'/start',start)).status,409);
+  await post(visitor,'/leave');
+  assert.equal((await post(solo,'/start',start)).status,200);
+  await until(() => solo.world?.phase === 'match' && solo.roles.length === 1);
+  const {round,players} = solo.world;
+  assert.deepEqual(solo.roles,[{round,role:'crew'}]);
+  assert.equal(players.length,1);
+  assert.equal((await post(visitor,'/join','Спутник')).status,409);
+  await post(solo,'/move',{round,dx:1,dy:0,sequence:1});
+  await until(() => solo.world.players[0].x > players[0].x);
+  await post(solo,'/leave');
+  await until(() => visitor.world.phase === 'lobby' && visitor.world.players.length === 0);
+  assert.equal((await post(visitor,'/join','Спутник')).status,200);
+});
+
+test('room codes isolate lobbies and expire after the last member leaves', {timeout:10000}, async t => {
+  const {tabs,post} = await setup(t);
+  const [host,guest,other,third,fourth] = tabs;
+  const a = await (await post(host,'/create-room',{nick:'Комета'})).json();
+  const b = await (await post(other,'/create-room',{nick:'Комета'})).json();
+  assert.match(a.code,/^[A-Z0-9]{6}$/);
+  assert.notEqual(a.code,b.code);
+  assert.deepEqual(await (await post(guest,'/join',{nick:'Луна',code:a.code.toLowerCase()})).json(),{seat:1,code:a.code});
+  await post(third,'/join',{nick:'Марс',code:a.code});
+  await post(fourth,'/join',{nick:'Венера',code:a.code});
+  await expectSeats([host,guest,third,fourth],['Комета','Луна','Марс','Венера']);
+  await expectSeats([other],['Комета',null,null,null]);
+  assert.equal((await post(host,'/start',{round:0})).status,200);
+  await until(() => [host,guest,third,fourth].every(tab => tab.roles.length === 1));
+  assert.equal(other.world.phase,'lobby');
+  assert.deepEqual(other.roles,[]);
+  for (const member of [host,guest,third,fourth]) await post(member,'/leave');
+  assert.equal((await post(guest,'/join',{nick:'Луна',code:a.code})).status,404);
+});
+
+test('simultaneous joins compete for a single remaining seat', {timeout:10000}, async t => {
+  const {tabs,post} = await setup(t);
+  const [host,firstGuest,secondGuest,...candidates] = tabs;
+  const {code} = await (await post(host,'/create-room',{nick:'Комета',limit:4})).json();
+  assert.equal((await post(firstGuest,'/join',{nick:'Луна',code})).status,200);
+  assert.equal((await post(secondGuest,'/join',{nick:'Марс',code})).status,200);
+  await expectSeats([host,firstGuest,secondGuest],['Комета','Луна','Марс',null]);
+
+  const names = ['Венера','Земля'];
+  const responses = await Promise.all(candidates.map((tab,index) =>
+    post(tab,'/join',{nick:names[index],code})
+  ));
+  assert.deepEqual(responses.map(response => response.status).sort(),[200,409]);
+  const winner = responses.findIndex(response => response.status === 200);
+  assert.deepEqual(await responses[winner].json(),{seat:3,code});
+  assert.match((await responses[1-winner].json()).error,/Лобби заполнено/);
+  await expectSeats([host,firstGuest,secondGuest,candidates[winner]],['Комета','Луна','Марс',names[winner]]);
+});
+
+test('room owner can change the player limit before starting a match', {timeout:10000}, async t => {
+  const {tabs,post} = await setup(t);
+  const [host,guest,visitor] = tabs;
+  const {code} = await (await post(host,'/create-room',{nick:'Комета',limit:2})).json();
+  await post(guest,'/join',{nick:'Луна',code});
+  assert.equal((await post(visitor,'/join',{nick:'Марс',code})).status,409);
+  assert.equal((await post(guest,'/room-settings',{limit:3})).status,403);
+  assert.equal((await post(host,'/room-settings',{limit:3})).status,200);
+  await until(() => guest.world.limit === 3);
+  assert.equal((await post(host,'/start',{round:0})).status,409);
+  assert.equal((await post(visitor,'/join',{nick:'Марс',code})).status,200);
+  assert.equal((await post(host,'/room-settings',{limit:2})).status,409);
+  assert.equal((await post(host,'/start',{round:0})).status,200);
+  await until(() => [host,guest,visitor].every(tab => tab.roles.length === 1));
+  assert.equal((await post(host,'/room-settings',{limit:4})).status,409);
+});
+
 test('the three rooms are connected and a crewmate stops at the ship hull', () => {
   const player = spawnPoint('match',0);
   function walk(dx,dy,steps) { for (let i=0;i<steps;i++) move('match',player,dx,dy,1/70); }

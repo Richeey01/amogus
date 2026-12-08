@@ -8,59 +8,69 @@ import { move, spawnPoint } from './public/map.js';
 const publicDirectory = new URL('./public/', import.meta.url);
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
 const maxPlayers = 4;
+const validLimit = limit => Number.isInteger(limit) && limit >= 2 && limit <= maxPlayers;
 
 export function createLobbyServer() {
   const clients = new Map();
-  const seats = Array(maxPlayers).fill(null);
-  let round = 0;
-  let phase = 'lobby';
+  const makeRoom = (code,limit = maxPlayers) => ({ code, limit, host:null, seats:Array(maxPlayers).fill(null), round:0, phase:'lobby' });
+  const defaultRoom = makeRoom('');
+  const rooms = new Map();
+  const memberships = new Map();
   const sendEvent = (stream, event, data) => stream.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
-  const roster = () => seats.map(player => player ? player.nick : null);
-  const world = () => ({
-    phase, round, players: seats.flatMap((player,seat) => player ? [{
+  const roster = room => room.seats.map(player => player ? player.nick : null);
+  const world = room => ({
+    phase:room.phase, round:room.round, limit:room.limit,
+    hostSeat:room.host ? room.seats.findIndex(player => player?.token === room.host) : null,
+    players: room.seats.flatMap((player,seat) => player ? [{
       seat, nick:player.nick, x:Math.round(player.x*10)/10, y:Math.round(player.y*10)/10,
       faceLeft:player.faceLeft, moving:player.moving
     }] : [])
   });
-  function sendWorld() {
-    const snapshot = world();
-    for (const stream of clients.values()) sendEvent(stream,'world',snapshot);
+  function broadcast(room,event,data) {
+    for (const [token,stream] of clients) {
+      const memberRoom = memberships.get(token);
+      if (memberRoom === room || (!memberRoom && room === defaultRoom)) sendEvent(stream,event,data);
+    }
   }
-  function resetPlayer(player,seat) {
-    Object.assign(player,spawnPoint(phase,seat),{ role:null,dx:0,dy:0,faceLeft:false,moving:false,lastInput:0,sequence:-1 });
+  function sendWorld(room) { broadcast(room,'world',world(room)); }
+  function resetPlayer(room,player,seat) {
+    Object.assign(player,spawnPoint(room.phase,seat),{ role:null,dx:0,dy:0,faceLeft:false,moving:false,lastInput:0,sequence:-1 });
   }
-  function changePhase(next) {
-    phase = next;
-    round++;
-    seats.forEach((player,seat) => { if (player) resetPlayer(player,seat); });
+  function changePhase(room,next) {
+    room.phase = next;
+    room.round++;
+    room.seats.forEach((player,seat) => { if (player) resetPlayer(room,player,seat); });
   }
   let previousTick = performance.now();
   const clock = setInterval(() => {
     const now = performance.now();
     const seconds = Math.min((now-previousTick)/1000,0.06);
     previousTick = now;
-    let changed = false;
-    for (const player of seats) {
-      if (!player) continue;
-      const {x,y,faceLeft,moving} = player;
-      if (now - player.lastInput > 800) { player.dx=0; player.dy=0; }
-      move(phase,player,player.dx,player.dy,seconds);
-      player.moving = player.x !== x || player.y !== y;
-      changed ||= player.moving || moving || faceLeft !== player.faceLeft;
+    for (const room of [defaultRoom,...rooms.values()]) {
+      let changed = false;
+      for (const player of room.seats) {
+        if (!player) continue;
+        const {x,y,faceLeft,moving} = player;
+        if (now - player.lastInput > 800) { player.dx=0; player.dy=0; }
+        move(room.phase,player,player.dx,player.dy,seconds);
+        player.moving = player.x !== x || player.y !== y;
+        changed ||= player.moving || moving || faceLeft !== player.faceLeft;
+      }
+      if (changed) sendWorld(room);
     }
-    if (changed) sendWorld();
   },50);
   clock.unref();
-  const broadcast = () => {
-    for (const stream of clients.values()) sendEvent(stream, 'roster', roster());
-  };
   function release(token) {
-    const seat = seats.findIndex(player => player?.token === token);
-    if (seat === -1) return;
-    seats[seat] = null;
-    if (phase === 'match') changePhase('lobby');
-    broadcast();
-    sendWorld();
+    const room = memberships.get(token);
+    if (!room) return;
+    const seat = room.seats.findIndex(player => player?.token === token);
+    room.seats[seat] = null;
+    if (room.host === token) room.host = room.seats.find(Boolean)?.token ?? null;
+    memberships.delete(token);
+    if (room.phase === 'match') changePhase(room,'lobby');
+    if (room.code && room.seats.every(seat => seat === null)) rooms.delete(room.code);
+    broadcast(room,'roster',roster(room));
+    sendWorld(room);
   }
   const server = createServer(async (request, response) => {
     const path = (request.url ?? '/').split('?')[0];
@@ -69,8 +79,8 @@ export function createLobbyServer() {
       response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       clients.set(token, response);
       sendEvent(response, 'session', token);
-      sendEvent(response, 'roster', roster());
-      sendEvent(response, 'world', world());
+      sendEvent(response, 'roster', roster(defaultRoom));
+      sendEvent(response, 'world', world(defaultRoom));
       const heartbeat = setInterval(() => response.write(': ping\n\n'), 15000);
       response.on('close', () => {
         clearInterval(heartbeat);
@@ -79,7 +89,7 @@ export function createLobbyServer() {
       });
       return;
     }
-    if (request.method === 'POST' && ['/join','/leave','/start','/move'].includes(path)) {
+    if (request.method === 'POST' && ['/join','/create-room','/room-settings','/leave','/start','/move'].includes(path)) {
       const reply = (status, data) => response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
       const token = request.headers['x-lobby-session'];
       if (!clients.has(token)) return reply(401, { error: 'Соединение прервано. Подождите подключения.' });
@@ -100,18 +110,34 @@ export function createLobbyServer() {
         return reply(400, { error: 'Не удалось прочитать запрос.' });
       }
       if (!clients.has(token)) return reply(401, { error: 'Подключитесь ещё раз.' });
-      const ownSeat = seats.findIndex(player => player?.token === token);
+      const currentRoom = memberships.get(token);
+      if (path === '/room-settings') {
+        if (currentRoom?.host !== token) return reply(403,{error:'Настройки доступны владельцу комнаты.'});
+        if (currentRoom.phase !== 'lobby') return reply(409,{error:'Настройки доступны до начала матча.'});
+        const limit = data?.limit;
+        if (!validLimit(limit)) return reply(400,{error:'Выберите лимит от 2 до 4 игроков.'});
+        if (limit < currentRoom.seats.filter(Boolean).length) return reply(409,{error:'В комнате уже больше игроков, чем допускает этот лимит.'});
+        currentRoom.limit = limit;
+        sendWorld(currentRoom);
+        return reply(200,{});
+      }
       if (path === '/start' || path === '/move') {
-        if (ownSeat < 0) return reply(403,{error:'Сначала войдите в лобби.'});
+        if (!currentRoom) return reply(403,{error:'Сначала войдите в лобби.'});
+        const {seats, round, phase} = currentRoom;
+        const ownSeat = seats.findIndex(player => player?.token === token);
         if (data?.round !== round) return reply(409,{error:'Состояние матча изменилось.'});
         if (path === '/start') {
-          if (phase !== 'lobby' || seats.includes(null)) return reply(409,{error:'Для старта нужны четыре игрока в лобби.'});
-          changePhase('match');
-          sendWorld();
-          const impostor = randomInt(maxPlayers);
-          seats.forEach((player,seat) => {
-            player.role = seat === impostor ? 'impostor' : 'crew';
-            sendEvent(clients.get(player.token),'role',{round,role:player.role});
+          if (phase !== 'lobby') return reply(409,{error:'Матч уже начался.'});
+          const solo = currentRoom === defaultRoom && data.mode === 'solo';
+          const players = seats.filter(Boolean);
+          if (solo && players.length !== 1) return reply(409,{error:'Для одиночной игры в лобби должен быть один участник.'});
+          if (!solo && players.length !== currentRoom.limit) return reply(409,{error:'Дождитесь заполнения комнаты.'});
+          changePhase(currentRoom,'match');
+          sendWorld(currentRoom);
+          const impostor = solo ? null : players[randomInt(players.length)];
+          players.forEach(player => {
+            player.role = player === impostor ? 'impostor' : 'crew';
+            sendEvent(clients.get(player.token),'role',{round:currentRoom.round,role:player.role});
           });
           return reply(200,{});
         }
@@ -127,17 +153,37 @@ export function createLobbyServer() {
       if (!nick || [...nick].length > 16 || /[\p{C}\p{Zl}\p{Zp}]/u.test(nick)) {
         return reply(400, { error: 'Введите позывной длиной от 1 до 16 символов.' });
       }
-      if (ownSeat !== -1) return reply(200, { seat: ownSeat });
+      if (currentRoom) {
+        const seat = currentRoom.seats.findIndex(player => player?.token === token);
+        return reply(200,currentRoom.code ? {seat,code:currentRoom.code} : {seat});
+      }
+      let room = defaultRoom;
+      if (path === '/create-room') {
+        const limit = data.limit ?? maxPlayers;
+        if (!validLimit(limit)) return reply(400,{error:'Выберите лимит от 2 до 4 игроков.'});
+        let code;
+        do { code = randomInt(36**6).toString(36).padStart(6,'0').toUpperCase(); } while (rooms.has(code));
+        room = makeRoom(code,limit);
+        room.host = token;
+        rooms.set(code,room);
+      } else if (data?.code !== undefined) {
+        const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
+        room = rooms.get(code);
+        if (!room) return reply(404,{error:'Комната не найдена. Проверьте код.'});
+      }
+      const {seats} = room;
+      if (room.phase === 'match') return reply(409,{error:'Игра уже идёт. Дождитесь возвращения в лобби.'});
       if (seats.some(player => player?.nick.toLowerCase() === nick.toLowerCase())) {
         return reply(409, { error: 'Этот позывной занят. Выберите другой.' });
       }
       const seat = seats.indexOf(null);
-      if (seat === -1) return reply(409, { error: 'Лобби заполнено. Дождитесь свободного места.' });
+      if (seats.filter(Boolean).length >= room.limit) return reply(409, { error: 'Лобби заполнено. Дождитесь свободного места.' });
       seats[seat] = { token, nick };
-      resetPlayer(seats[seat],seat);
-      broadcast();
-      sendWorld();
-      return reply(200, { seat });
+      memberships.set(token,room);
+      resetPlayer(room,seats[seat],seat);
+      broadcast(room,'roster',roster(room));
+      sendWorld(room);
+      return reply(200, room.code ? {seat,code:room.code} : {seat});
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405).end();
@@ -150,7 +196,7 @@ export function createLobbyServer() {
     }
     try {
       const file = await readFile(new URL(name, publicDirectory));
-      response.writeHead(200, { 'Content-Type': mime[extname(name)] + (name.endsWith('.png') ? '' : '; charset=utf-8') });
+      response.writeHead(200, { 'Content-Type': mime[extname(name)] + (name.endsWith('.png') ? '' : '; charset=utf-8'), 'Cache-Control':'no-cache' });
       response.end(file);
     } catch {
       response.writeHead(404).end();

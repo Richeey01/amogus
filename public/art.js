@@ -1,25 +1,25 @@
-// Each character is one pixel in the suit sprite.
+// Original pixel-art maintenance robot.
 const suit = [
-  '.......ooooooo......',
-  '.....oommmmmmmoo....',
-  '....omhhhhhhmmmmo...',
-  '...omhhhhmmmmmmmmo..',
-  '...omhhmmmmoooooooo.',
-  '...ommmmmoovvvvvvvvo',
-  '.ooommmmmovwwwwwvvvo',
-  'oddommmmmovwvvvvvvvo',
-  'odmommmmmoovvvvvaao.',
-  'odmommmmmmoooooooo..',
-  'odmommmmmmmmmmmmmo..',
-  'odmommmmmmmmmmmmmo..',
-  'oddodmmmmmmmmmmmdo..',
-  'oddodmmmmmmmmmdddo..',
-  '.oooddmmmmmmdddddo..',
-  '...odddddddddddddo..',
-  '...oddddddoooddddo..',
-  '...odddddo..oddddo..',
-  '...oddddmo..oddddo..',
-  '....ooooo....oooo...',
+  '.........hh.........',
+  '.........oo.........',
+  '.........do.........',
+  '.....oooooooooo.....',
+  '....ohhhhhhhhhmo....',
+  '...ohmmmmmmmmmmdo...',
+  '...omoooooooooodo...',
+  '...omovwvvvwvvodo...',
+  '...omovvvvvvvvodo...',
+  '....omooaoaaoodo....',
+  '.....oooooooooo.....',
+  '...oooodmmmdooooo...',
+  '..odoomhhmmmdoomdo..',
+  '..odoommmhmmdoodo...',
+  '...ooommmmmddooo....',
+  '.....odmddmddo......',
+  '.....ooooooooo......',
+  '.....odoooodoo......',
+  '....omdo..odmo......',
+  '....oooo..oooo......',
 ];
 export const palettes = [
   ['#d93546','#ff6262','#831f3e'], ['#36c9d5','#8aeee9','#24798b'],
@@ -46,31 +46,6 @@ export function crew(ctx, x, y, seat = 0, options = {}) {
   ctx.restore();
 }
 
-const glyphs = {
-  Р:[30,17,17,30,16,16,16], Т:[31,4,4,4,4,4,4], Я:[15,17,17,15,5,9,17],
-  A:[14,17,17,31,17,17,17], M:[17,27,31,21,17,17,17], O:[14,17,17,17,17,17,14],
-  N:[17,25,25,21,19,19,17], G:[14,17,16,23,17,17,14], U:[17,17,17,17,17,17,14],
-  S:[15,16,16,14,1,1,30], ' ':[0,0,0,0,0,0,0],
-  Л:[7,9,9,9,9,17,17], О:[14,17,17,17,17,17,14], Б:[31,16,16,30,17,17,30],
-  И:[17,17,19,21,25,17,17], Э:[14,17,1,15,1,17,14], К:[17,18,20,24,20,18,17],
-  П:[31,17,17,17,17,17,17], А:[14,17,17,31,17,17,17], Ж:[21,21,21,14,21,21,21]
-};
-export function pixelWords() {
-  for (const label of document.querySelectorAll('[data-pixel]')) {
-    const text = label.dataset.pixel;
-    const canvas = document.createElement('canvas');
-    canvas.width = text.length * 6 - 1;
-    canvas.height = 7;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#f4f3ea';
-    [...text].forEach((char,i) => glyphs[char].forEach((row,y) => {
-      for (let x = 0; x < 5; x++) if (row & (16 >> x)) ctx.fillRect(i*6+x,y,1,1);
-    }));
-    canvas.setAttribute('aria-hidden', 'true');
-    label.setAttribute('aria-label', label.textContent);
-    label.replaceChildren(canvas);
-  }
-}
 
 export function starNoise(ctx, w, h, seed, count) {
   let state = seed;
