@@ -1,36 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { get } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { WebSocket } from 'ws';
+import { readdir, readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createLobbyServer } from '../server.js';
-import { move, spawnPoint } from '../public/map.js';
+import { move, spawnPoint } from '../shared/map.js';
 
-// Each stream represents a separate browser tab.
+// Each socket represents a separate browser tab.
 function openTab(url) {
   return new Promise((resolve,reject) => {
-    const request = get(url + '/events', response => {
-      const tab = { token:null, seats:null, roles:[], world:null, close:() => response.destroy() };
-      let buffer = '';
-      response.setEncoding('utf8');
-      response.on('data', chunk => {
-        buffer += chunk;
-        let end;
-        while ((end = buffer.indexOf('\n\n')) >= 0) {
-          const packet = buffer.slice(0,end);
-          buffer = buffer.slice(end + 2);
-          if (packet.startsWith(':')) continue;
-          const [event,data] = packet.split('\n');
-          const value = JSON.parse(data.slice(6));
-          if (event === 'event: session') tab.token = value;
-          if (event === 'event: world') tab.world = value;
-          if (event === 'event: role') tab.roles.push(value);
-          if (event === 'event: roster') { tab.seats = value; resolve(tab); }
-        }
+    const socket = new WebSocket(url.replace('http:', 'ws:') + '/ws');
+    socket.once('error', reject);
+    const pending = new Map();
+    let nextId = 0;
+    const tab = { seats:null, roles:[], world:null, close:() => socket.terminate(), send(type,payload) {
+      const id = String(++nextId);
+      return new Promise(resolveResult => {
+        pending.set(id,resolveResult);
+        socket.send(JSON.stringify({type,id,payload}));
       });
+    }};
+    socket.on('message', raw => {
+      const {type,id,status,payload} = JSON.parse(raw.toString());
+      if (type === 'role') tab.roles.push(payload);
+      if (type === 'roster') tab.seats = payload;
+      if (type === 'world') { tab.world = payload; resolve(tab); }
+      if (type === 'result') {
+        pending.get(id)?.({status,json:async () => payload});
+        pending.delete(id);
+      }
     });
-    request.on('error', reject);
   });
 }
 async function expectSeats(tabs, expected) {
@@ -52,7 +52,7 @@ async function setup(t) {
     await new Promise(resolve => server.close(resolve));
   });
   for (let i=0;i<5;i++) tabs.push(await openTab(url));
-  const post = (tab,path,data) => fetch(url + path,{ method:'POST',headers:{'Content-Type':'application/json','X-Lobby-Session':tab.token},body:JSON.stringify(typeof data === 'string' ? {nick:data} : data) });
+  const post = (tab,path,data) => tab.send(path.slice(1), typeof data === 'string' ? {nick:data} : data);
   return {tabs,post,url};
 }
 test('four unique seats stay in sync across joins, disconnections and leaves', {timeout:10000}, async t => {
@@ -223,13 +223,17 @@ test('the imported map connects the west spawn to midfield and stops movement at
   assert.deepEqual([player.x,player.y],[320,84]); // Table
 });
 
-test('the server serves the original Aktan animation sheets', {timeout:10000}, async t => {
+test('the server serves the original sprite files and leaves game commands on WebSocket', {timeout:10000}, async t => {
   const {url} = await setup(t);
-  for (const name of ['red-shirt','gray-helmet','hard-hat','gas-mask']) {
-    const file = name + '-run.png';
+  const directory = new URL('../спрайты/',import.meta.url);
+  const files = (await readdir(directory)).filter(file => /-(?:run|body)\.png$/.test(file));
+  assert.ok(files.length >= 18);
+  for (const file of files) {
     const response = await fetch(url + '/sprites/' + file);
     assert.equal(response.status,200);
     assert.equal(response.headers.get('content-type'),'image/png');
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()),await readFile(new URL('../спрайты/' + file,import.meta.url)));
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),await readFile(new URL(file,directory)));
   }
+  assert.equal((await fetch(url + '/events')).status,404);
+  assert.equal((await fetch(url + '/move',{method:'POST'})).status,404);
 });

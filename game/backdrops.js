@@ -1,6 +1,5 @@
-import { crew, starNoise } from './art.js';
-import { defaultVision, withinVision } from './vision.js';
-import { lobbyFloor as floor, cargo, rooms, tables, shipEquipment, fieldSize, move, spawnPoint } from './map.js';
+import { starNoise } from './art.js';
+import { lobbyFloor as floor, rooms, tables, shipEquipment, fieldSize } from '../shared/map.js';
 
 function polygon(ctx, points, color, outline) {
   ctx.beginPath();
@@ -46,7 +45,7 @@ function sideSeat(ctx,x,y,mirror) {
   rect(ctx,-9,0,3,7,'#272d3d'); rect(ctx,8,-4,3,7,'#2e3447');
   line(ctx,-4,9,-4,13,'#1b1e29',2); line(ctx,6,7,6,11,'#20242e',2); ctx.restore();
 }
-function crate(ctx,{x,y,w,h}) {
+export function crate(ctx,{x,y,w,h}) {
   const top=y-h, right=x+w, depth=7;
   polygon(ctx,[[x-3,y+1],[right-2,y+1],[right+depth+3,y-4],[right+1,y-8],[x,y-5]],'#3b3e47');
   polygon(ctx,[[x,top],[x+depth,top-5],[right+depth,top-5],[right,top]],'#8d9478','#262d31');
@@ -58,7 +57,7 @@ function crate(ctx,{x,y,w,h}) {
   for(const cx of [x+3,right-5]) for(const cy of [top+3,y-5]) rect(ctx,cx,cy,2,2,'#343e38');
   line(ctx,right+3,top+1,right+3,y-4,'#68755e');
 }
-function backdrop() {
+export function backdrop() {
   const canvas=document.createElement('canvas'); canvas.width=464; canvas.height=260;
   const c=canvas.getContext('2d');
   rect(c,0,0,464,260,'#090a0e'); starNoise(c,464,260,9057,173);
@@ -119,7 +118,7 @@ function backdrop() {
   return canvas;
 }
 
-function fieldBackdrop() {
+export function fieldBackdrop() {
   const canvas = document.createElement('canvas');
   canvas.width = fieldSize.width; canvas.height = fieldSize.height;
   const c = canvas.getContext('2d');
@@ -188,154 +187,3 @@ function fieldBackdrop() {
   return canvas;
 }
 
-export function startRoom(canvas, paused, sendInput, showInteraction) {
-  const ctx = canvas.getContext('2d');
-  const backgrounds = {lobby:backdrop(), match:fieldBackdrop()};
-  const practice = {x:231,y:158,seat:0,faceLeft:false,moving:false};
-  const pressed = new Set();
-  const keyMap = { KeyW:'up', ArrowUp:'up', KeyS:'down', ArrowDown:'down', KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right' };
-  let ownSeat = null, phase = 'lobby', round = 0;
-  let players = [], snapshotTime = 0, lastFrame = performance.now();
-  let lastDx = 0, lastDy = 0, lastSent = 0;
-  let nearLaptop = false;
-  let visionRadius = defaultVision;
-  let viewportWidth = canvas.width, viewportHeight = canvas.height;
-  new ResizeObserver(([{contentRect}]) => {
-    if (!contentRect.width || !contentRect.height) return;
-    const resolution = Math.min(1,960/contentRect.width,720/contentRect.height);
-    viewportWidth = Math.max(1,Math.round(contentRect.width*resolution));
-    viewportHeight = Math.max(1,Math.round(contentRect.height*resolution));
-  }).observe(canvas);
-  const laptops = {
-    lobby: [{x:332,y:109,depth:130}],
-    match: [{x:108,y:367,depth:372},{x:675,y:379,depth:384}]
-  };
-
-  function input(now = performance.now()) {
-    if (paused()) pressed.clear();
-    const directions = new Set([...pressed].map(key => keyMap[key] || key));
-    const dx = Number(directions.has('right')) - Number(directions.has('left'));
-    const dy = Number(directions.has('down')) - Number(directions.has('up'));
-    const changed = dx !== lastDx || dy !== lastDy;
-    if (ownSeat !== null && (changed || ((dx || dy) && now-lastSent >= 300))) {
-      sendInput(dx,dy);
-      lastSent = now;
-    }
-    lastDx = dx; lastDy = dy;
-  }
-  function stopInput() { pressed.clear(); input(); }
-  window.addEventListener('keydown',event => {
-    if (!keyMap[event.code] || paused() || event.ctrlKey || event.altKey || event.metaKey || ['INPUT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName)) return;
-    event.preventDefault(); pressed.add(event.code); input();
-  });
-  window.addEventListener('keyup',event => { pressed.delete(event.code); input(); });
-  window.addEventListener('blur',stopInput);
-  document.addEventListener('visibilitychange',() => { if (document.hidden) stopInput(); });
-  for (const button of document.querySelectorAll('[data-dir]')) {
-    button.addEventListener('pointerdown',event => {
-      button.setPointerCapture(event.pointerId); pressed.add(button.dataset.dir); input();
-    });
-    button.addEventListener('lostpointercapture',() => { pressed.delete(button.dataset.dir); input(); });
-  }
-
-  function character(player,now) {
-    const scale = phase === 'match' ? 1 : 1.5;
-    const x = Math.round(player.displayX ?? player.x), y = Math.round(player.displayY ?? player.y);
-    ctx.fillStyle='#30343e80'; ctx.beginPath(); ctx.ellipse(x,y,8*scale,2*scale,0,0,Math.PI*2); ctx.fill();
-    ctx.save();
-    ctx.translate(x-Math.round(10*scale),y-Math.round(19*scale)); ctx.scale(scale,scale);
-    crew(ctx,0,0,player.seat,{flip:player.faceLeft,frame:player.moving ? Math.floor(now/90) : 0});
-    ctx.restore();
-    if (!player.nick) return;
-    ctx.font = 'bold 8px "Segoe UI", sans-serif';
-    ctx.textAlign='center';
-    const labelY = y-Math.round(20*scale)-3;
-    const width = Math.ceil(ctx.measureText(player.nick).width)+6;
-    rect(ctx,Math.round(x-width/2),labelY-8,width,11,'#161820dd');
-    ctx.fillStyle = player.seat === ownSeat ? '#ffdc64' : '#f1f3f2';
-    ctx.fillText(player.nick,x,labelY);
-  }
-  function draw(now,local) {
-    if (canvas.width !== viewportWidth || canvas.height !== viewportHeight) {
-      canvas.width = viewportWidth;
-      canvas.height = viewportHeight;
-    }
-    const centerX = canvas.width/2, centerY = canvas.height/2;
-    const zoom = Math.max(canvas.width/340,canvas.height/230);
-    const focus = local ?? practice;
-    const camera = {x:focus.displayX ?? focus.x,y:focus.displayY ?? focus.y};
-    rect(ctx,0,0,canvas.width,canvas.height,'#090a0e');
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(centerX,centerY);
-    ctx.scale(zoom,zoom);
-    ctx.translate(-camera.x,-camera.y);
-    ctx.drawImage(backgrounds[phase],0,0);
-    const actors = players.length ? players : [practice];
-    const ordered = phase === 'lobby' ? cargo.map(box => ({y:box.y,draw:() => crate(ctx,box)})) : [];
-    for (const {x,y,depth} of laptops[phase]) ordered.push({y:depth,draw:() => {
-      rect(ctx,x-9,y-10,18,12,'#131927');
-      rect(ctx,x-7,y-8,14,8,nearLaptop ? '#72cbd1' : '#416a7c');
-      rect(ctx,x-5,y-6,8,1,'#b9ede1');
-      rect(ctx,x-5,y-4,4,1,'#96c9c8');
-      rect(ctx,x-11,y+2,22,3,'#919fb2');
-      rect(ctx,x-10,y+5,20,1,'#252d3f');
-    }});
-    for (const actor of actors) {
-      const position = {x:actor.displayX ?? actor.x,y:actor.displayY ?? actor.y};
-      if (phase === 'match' && !withinVision(camera,position,visionRadius)) continue;
-      ordered.push({y:position.y,draw:() => character(actor,now)});
-    }
-    ordered.sort((a,b) => a.y-b.y).forEach(item => item.draw());
-    ctx.restore();
-    if (phase === 'match') {
-      const radius = visionRadius*zoom;
-      const fog = ctx.createRadialGradient(centerX,centerY,radius*0.76,centerX,centerY,radius);
-      fog.addColorStop(0,'#090a0e00');
-      fog.addColorStop(1,'#090a0e');
-      rect(ctx,0,0,canvas.width,canvas.height,fog);
-    }
-  }
-  function frame(now) {
-    const seconds = Math.min((now-lastFrame)/1000,0.045);
-    lastFrame = now; input(now);
-    if (!players.length) {
-      practice.moving = Boolean(lastDx || lastDy);
-      move(phase,practice,lastDx,lastDy,seconds);
-    }
-    const t = Math.min(1,(now-snapshotTime)/50);
-    for (const p of players) {
-      p.displayX = p.fromX + (p.x-p.fromX)*t;
-      p.displayY = p.fromY + (p.y-p.fromY)*t;
-    }
-    const local = ownSeat === null ? practice : players.find(player => player.seat === ownSeat);
-    const inRange = Boolean(local && laptops[phase].some(({x,depth}) => Math.hypot(local.x-x,local.y-depth) <= 42));
-    if (nearLaptop !== inRange) { nearLaptop = inRange; showInteraction(inRange); }
-    draw(now,local); requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-  return {
-    canUseLaptop() { return nearLaptop; },
-    setVision(radius) { visionRadius=radius; },
-    startSolo(radius) {
-      stopInput();
-      ownSeat=null;
-      players=[];
-      phase='match';
-      visionRadius=radius;
-      Object.assign(practice,spawnPoint('match',0),{faceLeft:false,moving:false});
-    },
-    setSeat(value) { ownSeat=value; stopInput(); },
-    setWorld(world) {
-      const sameMap = round === world.round && phase === world.phase;
-      if (!sameMap) stopInput();
-      phase=world.phase; round=world.round; snapshotTime=performance.now();
-      visionRadius=world.visionRadius ?? defaultVision;
-      players = world.players.map(player => {
-        const old = sameMap && players.find(p => p.seat===player.seat && p.nick===player.nick);
-        const fromX = old ? old.displayX : player.x, fromY = old ? old.displayY : player.y;
-        return {...player,fromX,fromY,displayX:fromX,displayY:fromY};
-      });
-    }
-  };
-}

@@ -4,7 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node server.js --dev",
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "build": "next build"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "phaser": "3.90.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "8.23.1"
   }
 }
