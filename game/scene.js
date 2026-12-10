@@ -208,6 +208,7 @@ export function mountGame(parent, bridge) {
       const phase = model.solo ? 'match' : this.world?.phase ?? 'lobby';
       const radius = model.solo ? model.soloVision : this.world?.visionRadius ?? model.soloVision;
       if (model.solo) {
+        this.practice.cosmetic = model.cosmetic;
         const {x,y} = this.practice;
         move('match',this.practice,this.lastDx,this.lastDy,Math.min(delta/1000,0.045));
         this.practice.moving = x !== this.practice.x || y !== this.practice.y;

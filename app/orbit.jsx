@@ -252,7 +252,7 @@ export default function Orbit() {
   }
 
   const model = {
-    solo,soloVision,seat,world,paused:Boolean(laptop || modal || settings),showInteraction:setNear,
+    solo,soloVision,cosmetic,seat,world,paused:Boolean(laptop || modal || settings),showInteraction:setNear,
     sendMove(dx,dy) {
       connection.send('move',{round:latestWorld.current.round,dx,dy,sequence:++sequence.current}).catch(() => {});
     },
@@ -284,6 +284,7 @@ export default function Orbit() {
 
     {screen === 'menu' && <main className="menu-screen">
       <Art mode="mission" /><h1 className="mission-title">ОРБИТА <span>4</span></h1>
+      {lookPicker}
       <nav className="menu-actions" aria-label="Главное меню">
         <button id="solo" className="primary" type="button" onClick={() => { enterFullscreen(); setSolo(true); showScreen('game'); }}>Одиночная игра</button>
         <button className="secondary" type="button" onClick={() => { enterFullscreen(); setSolo(false); showScreen('multiplayer'); }}>Мультиплеер</button>
@@ -331,6 +332,7 @@ export default function Orbit() {
         <header className="laptop-header"><button id="close-laptop" type="button" aria-label="Закрыть панель экипажа" onClick={closeLaptop}>×</button><h2 id="terminal-title">Панель экипажа</h2></header>
         {solo ? <section className="login">
           <p className="room-code">Одиночная игра</p><p className="solo-count">Игроков <output>1 / 1</output></p>
+          {lookPicker}
           <button id="solo-vision" className="secondary" type="button" onClick={() => openSettings('solo')}>Настроить обзор</button>
           <button className="secondary" type="button" onClick={() => { setSolo(false); showScreen('multiplayer'); openSettings('create'); }}>Настроить сетевую комнату</button>
         </section> : <>
