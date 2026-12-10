@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { defaultVision, visionRadii } from '../shared/vision.js';
+import { cosmetics } from '../shared/cosmetics.js';
 import { useGameSocket } from './socket.js';
 
 const emptySeats = [null,null,null,null];
@@ -9,7 +10,7 @@ const emptyWorld = {phase:'lobby',round:0,players:[],limit:4,hostSeat:null,visio
 const directions = {left:['◀','Влево'],up:['▲','Вверх'],down:['▼','Вниз'],right:['▶','Вправо']};
 const visionNames = ['Малый','Средний','Большой'];
 
-function Art({id,mode,seat=0,vacant=false}) {
+function Art({id,mode,seat=0,cosmetic,vacant=false}) {
   const ref = useRef(null);
   useEffect(() => {
     let active = true;
@@ -27,12 +28,12 @@ function Art({id,mode,seat=0,vacant=false}) {
         ctx.save(); ctx.translate(32,4); ctx.scale(2,2); crew(ctx,0,0,1); ctx.restore();
         ctx.fillStyle = '#ffdc64'; ctx.fillRect(87,22,4,4);
       } else {
-        crew(ctx,0,2,seat,{vacant});
+        crew(ctx,0,2,cosmetic ?? seat,{vacant});
       }
     }
     paint();
     return () => { active = false; };
-  },[mode,seat,vacant]);
+  },[mode,seat,cosmetic,vacant]);
   return <canvas ref={ref} id={id} className={mode === 'mission' ? 'mission-art' : undefined}
     width={mode === 'mission' ? 104 : 20} height={mode === 'mission' ? 56 : 22} aria-hidden="true" />;
 }
@@ -93,6 +94,7 @@ export default function Orbit() {
   const [soloVision,setSoloVision] = useState(defaultVision);
   const [roomCode,setRoomCode] = useState('');
   const [nick,setNick] = useState('');
+  const [cosmetic,setCosmetic] = useState('red-shirt');
   const [seat,setSeat] = useState(null);
   const [seats,setSeats] = useState(emptySeats);
   const [rolePacket,setRolePacket] = useState(null);
@@ -165,6 +167,8 @@ export default function Orbit() {
     document.addEventListener('fullscreenchange',syncFullscreen);
     syncFullscreen();
     try {
+      const savedCosmetic = localStorage.getItem('orbita.cosmetic');
+      if (cosmetics.some(({id}) => id === savedCosmetic)) setCosmetic(savedCosmetic);
       const saved = Number(localStorage.getItem('orbita.soloVision'));
       if (visionRadii.includes(saved)) setSoloVision(saved);
     } catch {}
@@ -218,6 +222,12 @@ export default function Orbit() {
     }
   }
 
+  function chooseCosmetic(id) {
+    setCosmetic(id);
+    try { localStorage.setItem('orbita.cosmetic',id); } catch {}
+    if (seat !== null && !solo && online && screen === 'game') connection.send('customization',{cosmetic:id}).catch(err => setError(err.message));
+  }
+
   function openSettings(mode) {
     setError('');
     const values = mode === 'room' ? {limit,visionRadius:world.visionRadius} : draft;
@@ -237,8 +247,8 @@ export default function Orbit() {
 
   function submitJoin(event) {
     event.preventDefault();
-    if (event.nativeEvent.submitter?.id === 'join') action('join',{nick,code:roomCode.trim()});
-    else action('create-room',{nick,...draft});
+    if (event.nativeEvent.submitter?.id === 'join') action('join',{nick,code:roomCode.trim(),cosmetic});
+    else action('create-room',{nick,...draft,cosmetic});
   }
 
   const model = {
@@ -250,11 +260,12 @@ export default function Orbit() {
   const connectionText = {idle:'Одиночный режим доступен',connecting:'Подключение…',online:'Сервер онлайн',offline:'Нет связи'};
   const fullscreenLabel = fullscreen.active ? 'Выйти из полноэкранного режима' : 'На весь экран';
   let vacant = limit-count;
-  const roster = seats.map((name,index) => !name && vacant-- <= 0 ? null : (
-    <li key={index} className={`seat${name ? ' filled' : ''}${index === seat ? ' own' : ''}`}>
-      <Art seat={index} vacant={!name} /><span>{name || 'Свободное место'}</span><small>{index === seat ? 'Вы' : '0' + (index+1)}</small>
+  const roster = seats.map((player,index) => !player && vacant-- <= 0 ? null : (
+    <li key={index} className={`seat${player ? ' filled' : ''}${index === seat ? ' own' : ''}`}>
+      <Art seat={index} cosmetic={player?.cosmetic} vacant={!player} /><span>{player?.nick || 'Свободное место'}</span><small>{index === seat ? 'Вы' : '0' + (index+1)}</small>
     </li>
   ));
+  const lookPicker = <section className="look-picker" aria-label="Выбор образа"><strong>Образ персонажа</strong><div>{cosmetics.map(({id,label}) => <button key={id} type="button" className={cosmetic === id ? 'selected' : ''} aria-label={label} aria-pressed={cosmetic === id} onClick={() => chooseCosmetic(id)}><Art cosmetic={id} /><span>{label}</span></button>)}</div></section>;
 
   return <>
     <Stars />
@@ -283,6 +294,7 @@ export default function Orbit() {
 
     {screen === 'multiplayer' && <main className="menu-screen room-screen">
       <h1>Мультиплеер</h1>
+      {lookPicker}
       <form className="panel room-form" onSubmit={submitJoin}>
         <label htmlFor="nick">Позывной</label>
         <input id="nick" placeholder="Ваш ник" autoComplete="nickname" maxLength={16} required value={nick}
@@ -325,7 +337,8 @@ export default function Orbit() {
           <section className="login">
             <p className="room-code">Код комнаты <strong id="active-code">{roomCode}</strong></p>
             <p id="active-vision" className="room-code">Радиус обзора: {world.visionRadius}</p>
-            <div id="joined"><p>Ваш позывной <strong>{seats[seat]}</strong></p>
+            <div id="joined"><p>Ваш позывной <strong>{seats[seat]?.nick}</strong></p>
+              {phase === 'lobby' && lookPicker}
               {phase === 'lobby' && seat === world.hostSeat && <button id="room-settings" className="secondary" type="button" disabled={busy} onClick={() => openSettings('room')}>Настройки комнаты</button>}
               {phase === 'lobby' && <button id="start" className="primary" type="button" disabled={disabled || count !== limit}
                 onClick={() => action('start',{round:world.round})}>{count === limit ? 'Начать матч' : `Ждём экипаж · ${count} / ${limit}`}</button>}
@@ -365,7 +378,7 @@ export default function Orbit() {
       </form>
     </Modal>}
     {modal === 'role' && role && <Modal id="role-card" label="role-title" className={role === 'impostor' ? 'impostor' : ''} onClose={() => setModal(null)}>
-      <p className="role-label">Ваша тайная роль</p><Art id="role-avatar" seat={seat} />
+      <p className="role-label">Ваша тайная роль</p><Art id="role-avatar" cosmetic={seats[seat]?.cosmetic ?? cosmetic} />
       <h2 id="role-title">{role === 'impostor' ? 'Предатель' : 'Член экипажа'}</h2>
       <p id="role-detail">{role === 'impostor' ? 'Вы единственный предатель на борту. Сохраните роль в тайне.' : 'Наблюдайте за перемещениями остальных.'}</p>
       <button className="primary" type="button" onClick={() => setModal(null)}>Вернуться на карту</button>

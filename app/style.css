@@ -92,6 +92,16 @@ output { border: 1px solid #41434d; background: #202129; padding: 2px 7px; borde
 .seat small { color: #8c8f9e; font: 12px var(--mono); margin-left: auto; }
 .seat.filled { color: var(--paper); border-color: #555764; }
 .seat.own small { color: var(--gold); }
+.look-picker { width: min(100%, 620px); margin: 12px auto; border: 1px solid #393b47; border-radius: 8px; padding: 12px; background: #11131a; }
+.look-picker > strong { display: block; margin-bottom: 8px; font-size: 14px; }
+.look-picker > div { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
+.look-picker button { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; color: var(--muted); background: #1b1c24; border: 1px solid #393b47; border-radius: 5px; font-size: 10px; }
+.look-picker button.selected { color: var(--gold); border-color: var(--gold); background: #29271d; }
+.look-picker button canvas { width: 28px; height: 31px; image-rendering: pixelated; }
+.look-picker button span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.terminal .look-picker { width: 100%; padding: 8px; margin: 8px 0; }
+.terminal .look-picker > div { gap: 4px; }
+.terminal .look-picker button { font-size: 9px; }
 dialog { width: min(420px, 90vw); background: #191a22; color: var(--paper); border: 1px solid #5a5c69; border-radius: 8px; padding: 25px; }
 dialog::backdrop { background: #03040ace; }
 .dialog-head { justify-content: space-between; }

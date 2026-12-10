@@ -5,9 +5,11 @@ import { randomInt } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import { move, spawnPoint } from './shared/map.js';
 import { defaultVision, visionRadii, withinVision } from './shared/vision.js';
+import { cosmetics } from './shared/cosmetics.js';
 
 const spriteDirectory = new URL('./спрайты/', import.meta.url);
-const commands = new Set(['join','create-room','room-settings','leave','start','move']);
+const commands = new Set(['join','create-room','room-settings','customization','leave','start','move']);
+const cosmeticIds = new Set(cosmetics.map(item => item.id));
 const maxPlayers = 4;
 const validLimit = limit => Number.isInteger(limit) && limit >= 2 && limit <= maxPlayers;
 
@@ -22,12 +24,12 @@ export function createLobbyServer(handlePage) {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }
   const sendEvent = (socket, type, payload) => send(socket, {type,payload});
-  const roster = room => room.seats.map(player => player ? player.nick : null);
+  const roster = room => room.seats.map(player => player ? {nick:player.nick,cosmetic:player.cosmetic} : null);
   const world = room => ({
     phase:room.phase, round:room.round, limit:room.limit, visionRadius:room.visionRadius,
     hostSeat:room.host ? room.seats.findIndex(player => player?.token === room.host) : null,
     players: room.seats.flatMap((player,seat) => player ? [{
-      seat, nick:player.nick, x:Math.round(player.x*10)/10, y:Math.round(player.y*10)/10,
+      seat, nick:player.nick, cosmetic:player.cosmetic, x:Math.round(player.x*10)/10, y:Math.round(player.y*10)/10,
       faceLeft:player.faceLeft, moving:player.moving
     }] : [])
   });
@@ -98,6 +100,15 @@ export function createLobbyServer(handlePage) {
       return reply(200,{});
     }
     const currentRoom = memberships.get(token);
+    if (path === '/customization') {
+      if (!currentRoom) return reply(403,{error:'Сначала войдите в лобби.'});
+      if (!cosmeticIds.has(data?.cosmetic)) return reply(400,{error:'Выберите доступный образ.'});
+      const player = currentRoom.seats.find(player => player?.token === token);
+      player.cosmetic = data.cosmetic;
+      broadcast(currentRoom,'roster',roster(currentRoom));
+      sendWorld(currentRoom);
+      return reply(200,{});
+    }
     if (path === '/room-settings') {
       if (currentRoom?.host !== token) return reply(403,{error:'Настройки доступны владельцу комнаты.'});
       if (currentRoom.phase !== 'lobby') return reply(409,{error:'Настройки доступны до начала матча.'});
@@ -170,7 +181,7 @@ export function createLobbyServer(handlePage) {
     }
     const seat = seats.indexOf(null);
     if (seats.filter(Boolean).length >= room.limit) return reply(409, { error: 'Лобби заполнено. Дождитесь свободного места.' });
-    seats[seat] = { token, nick };
+    seats[seat] = { token, nick, cosmetic:cosmeticIds.has(data?.cosmetic) ? data.cosmetic : 'red-shirt' };
     memberships.set(token,room);
     resetPlayer(room,seats[seat],seat);
     broadcast(room,'roster',roster(room));

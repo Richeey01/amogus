@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { backdrop, crate, fieldBackdrop } from './backdrops.js';
 import { cargo, move, spawnPoint } from '../shared/map.js';
 import { withinVision } from '../shared/vision.js';
+import { cosmetics, cosmeticById } from '../shared/cosmetics.js';
 
 export const laptops = {
   lobby: [{x:332,y:109,depth:130}],
@@ -9,11 +10,13 @@ export const laptops = {
 };
 
 const sheets = [
-  {name:'red-shirt',width:12,height:20},
-  {name:'gray-helmet',width:14,height:22},
-  {name:'hard-hat',width:14,height:21},
-  {name:'gas-mask',width:14,height:20},
+  {name:'red-shirt',width:12,height:20},{name:'gray-helmet',width:14,height:22},
+  {name:'hard-hat',width:14,height:21},{name:'gas-mask',width:14,height:20},
+  {name:'black-hat',width:14,height:20},{name:'brown-hat',width:17,height:22},
+  {name:'glasses',width:12,height:20},{name:'gray-cap',width:16,height:21},
+  {name:'spy',width:14,height:19},{name:'blue-shirt',width:12,height:20,source:'red-shirt'},
 ];
+const sheetSizes = Object.fromEntries(sheets.map(item => [item.name,item]));
 const keyDirections = {
   KeyW:'up', ArrowUp:'up', KeyS:'down', ArrowDown:'down',
   KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right',
@@ -22,8 +25,8 @@ const keyDirections = {
 export function mountGame(parent, bridge) {
   class OrbitScene extends Phaser.Scene {
     preload() {
-      for (const {name,width,height} of sheets) {
-        this.load.spritesheet(name,`/sprites/${name}-run.png`,{frameWidth:width,frameHeight:height});
+      for (const {name,width,height,source=name} of sheets) {
+        if (name !== 'blue-shirt') this.load.spritesheet(name,`/sprites/${source}-run.png`,{frameWidth:width,frameHeight:height});
       }
     }
 
@@ -128,15 +131,23 @@ export function mountGame(parent, bridge) {
     }
 
     drawActor(player,time,phase,ownSeat) {
-      const sheet = sheets[player.seat];
+      const selected = player.cosmetic || sheets[player.seat]?.name || 'red-shirt';
+      const look = cosmeticById[selected] || cosmetics[0];
+      const sheet = sheetSizes[look.sprite] || sheets[0];
       const scale = phase === 'match' ? 1 : 1.5;
       let actor = this.actors.get(player.seat);
       if (!actor) {
-        const sprite = this.add.sprite(0,0,sheet.name).setOrigin(0.5,1);
+        const sprite = this.add.sprite(0,0,look.sprite).setOrigin(0.5,1);
         const shadow = this.add.ellipse(0,0,16,4,0x30343e,0.5);
+        const details = this.add.graphics();
         const label = this.add.text(0,0,'',{fontFamily:'Segoe UI, sans-serif',fontSize:'8px',fontStyle:'bold',backgroundColor:'#161820dd',padding:{x:3}}).setOrigin(0.5,1);
-        actor = {sprite,shadow,label,container:this.add.container(0,0,[shadow,sprite,label])};
+        actor = {sprite,shadow,details,label,container:this.add.container(0,0,[shadow,sprite,details,label]),lookId:null};
         this.actors.set(player.seat,actor);
+      }
+      if (actor.lookId !== selected) {
+        actor.lookId = selected;
+        actor.sprite.setTexture(look.sprite).setTint(selected === 'blue-shirt' ? 0x69aaff : 0xffffff);
+        this.drawLook(actor.details,look);
       }
       const column = player.moving ? Math.floor(time/90) % 8 : 0;
       actor.sprite.setFrame(column + (player.faceLeft ? 8 : 0)).setScale(scale);
@@ -144,6 +155,30 @@ export function mountGame(parent, bridge) {
       actor.label.setText(player.nick ?? '').setVisible(Boolean(player.nick))
         .setColor(player.seat === ownSeat ? '#ffdc64' : '#f1f3f2').setY(-Math.round(20*scale)-3);
       actor.container.setPosition(Math.round(player.displayX),Math.round(player.displayY)).setDepth(player.displayY).setVisible(true);
+    }
+
+    drawLook(graphics,look) {
+      const colors = {scarf:0xf2b84b,armor:0x4c6c83,vest:0xf2a83b,suit:0x54b8a4,tie:0xcc4545,coat:0x714c39,overalls:0x527cb2,blue:0x438ce0,cape:0x713f9c};
+      graphics.clear();
+      graphics.fillStyle(colors[look.clothes] ?? 0xd7d8df,1);
+      if (look.clothes === 'scarf') graphics.fillRect(-3,-12,6,2).fillRect(1,-10,2,4);
+      else if (look.clothes === 'tie' || look.clothes === 'cape') {
+        graphics.fillRect(-1,-12,2,6);
+        if (look.clothes === 'cape') graphics.fillRect(-7,-11,3,8);
+      } else graphics.fillRect(-3,-10,6,6);
+      graphics.fillStyle(0xf4d77a,1);
+      if (look.accessory === 'badge') graphics.fillRect(2,-9,2,2);
+      if (look.accessory === 'pocket') graphics.fillRect(1,-7,2,2);
+      if (look.accessory === 'wrench') graphics.fillRect(-8,-5,2,6).fillRect(-9,-5,4,1);
+      if (look.accessory === 'tank' || look.accessory === 'backpack') graphics.fillStyle(0x718493,1).fillRect(-7,-10,3,7);
+      if (look.accessory === 'antenna') graphics.fillRect(-1,-17,1,5).fillRect(-2,-18,3,1);
+      if (look.accessory === 'monocle') graphics.lineStyle(1,0xf4d77a,1).strokeRect(3,-15,3,3);
+      if (look.pet) {
+        const color = {drone:0x69d4d0,bot:0xe0bd58,ghost:0xd5d8e6,cat:0xe6a271}[look.pet];
+        graphics.fillStyle(color,1).fillCircle(10,-4,3).fillStyle(0x20232c,1).fillRect(9,-5,1,1).fillRect(11,-5,1,1);
+        if (look.pet === 'cat') graphics.fillStyle(color,1).fillTriangle(7,-6,9,-6,8,-9).fillTriangle(11,-6,13,-6,12,-9);
+        if (look.pet === 'drone') graphics.lineStyle(1,color,1).lineBetween(7,-4,4,-4).lineBetween(13,-4,16,-4);
+      }
     }
 
     drawFog(phase,radius,camera) {
